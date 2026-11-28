@@ -529,32 +529,36 @@ def _refuse_if_written_by_newer(manifest: ProjectManifest) -> None:
         )
 
 
-def _format_like_the_project(root: Path, files: dict[str, str]) -> dict[str, str]:
+def _format_like_the_project(
+    root: Path, files: dict[str, str], *, project_files: dict[str, str]
+) -> dict[str, str]:
     """[files] as they would read after the project's own ruff formats and fixes them.
 
     The manifest records hashes after ruff ran, so a fresh render is only
     comparable once it has been through the same steps (`init` runs
-    `ruff format` then `ruff check --fix`). They run on copies in a scratch
-    folder beside a copy of the project's pyproject.toml, so the project's
-    ruff settings apply and nothing in the project is touched.
+    `ruff format .` then `ruff check --fix .`). They run in a scratch folder
+    beside a copy of the project's pyproject.toml, so the project's ruff
+    settings apply and nothing in the project is touched.
+
+    The scratch folder holds every file in [project_files] (the whole
+    rendered catalog), not only [files], because ruff's result depends on
+    its neighbours: isort calls `<package>.db.models` first-party only when
+    `db/models.py` exists, and `ruff format` also reflows the Python blocks
+    in Markdown files. Only [files] are read back.
     """
-    python_files = {path: content for path, content in files.items() if path.endswith(".py")}
-    if not python_files:
-        return dict(files)
     ruff = ["uv", "run", "--project", str(root), "python", "-m", "ruff"]
     with tempfile.TemporaryDirectory(prefix="moarch-py-") as scratch_dir:
         scratch = Path(scratch_dir)
-        shutil.copyfile(root / "pyproject.toml", scratch / "pyproject.toml")
-        for path, content in python_files.items():
+        for path, content in {**project_files, **files}.items():
             target = scratch / path
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(content, encoding="utf-8", newline="\n")
+        shutil.copyfile(root / "pyproject.toml", scratch / "pyproject.toml")
         run([*ruff, "format", "--quiet", "."], cwd=scratch)
         # --exit-zero: a rule ruff cannot fix is the owner's to see in their
         # own `ruff check`, not a reason to stop comparing.
         run([*ruff, "check", "--fix", "--quiet", "--exit-zero", "."], cwd=scratch)
-        formatted = {path: (scratch / path).read_text(encoding="utf-8") for path in python_files}
-    return {**files, **formatted}
+        return {path: (scratch / path).read_text(encoding="utf-8") for path in files}
 
 
 def _require_environment(root: Path, command: str) -> None:
@@ -632,7 +636,9 @@ def run_update(request: UpdateRequest) -> None:
     to_check = [spec for spec in selected if spec not in kept]
     with console.status("Rendering and formatting the templates..."):
         expected = _format_like_the_project(
-            root, {spec.path_for(package): rendered[spec.path_for(package)] for spec in to_check}
+            root,
+            {spec.path_for(package): rendered[spec.path_for(package)] for spec in to_check},
+            project_files=rendered,
         )
     checks = []
     for spec in to_check:
@@ -890,7 +896,9 @@ def _restore_files(
     """Writes deleted catalog files again from their templates and records them."""
     _require_environment(root, "doctor --fix")
     rendered = render_catalog(options, uv_version=uv_version())
-    restored = _format_like_the_project(root, {path: rendered[path] for path in paths})
+    restored = _format_like_the_project(
+        root, {path: rendered[path] for path in paths}, project_files=rendered
+    )
     for path, content in restored.items():
         target = root / path
         target.parent.mkdir(parents=True, exist_ok=True)

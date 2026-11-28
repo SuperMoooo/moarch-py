@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.1 — 28/11/2026
+
+- `moarch-py update` no longer calls freshly generated files "can be
+  refreshed" with ruff 0.17. It formats the templates in a scratch folder
+  that now holds the whole rendered project, not only the files it compares:
+  ruff only sorts `<package>.db.models` as your own code when `db/models.py`
+  is there (`tests/conftest.py`, `migrations/env.py`), and it now formats the
+  Python examples inside Markdown (`.agents/skills/moarch-make-readable`).
+  `doctor --fix` restores files the same way.
+
 ## 0.5.0 — 28/11/2026
 
 **`update`, `doctor` and `release bump`**, with the Flutter moarch's grammar.
