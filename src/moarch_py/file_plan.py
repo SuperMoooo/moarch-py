@@ -80,16 +80,34 @@ class AnchorNotFoundError(Exception):
         )
 
 
+def _anchor_markers(anchor: str) -> set[str]:
+    """The lines that mark [anchor]: `#` in code and YAML, an HTML comment in Markdown."""
+    # A `#` line in Markdown would be a heading, so Markdown uses a comment.
+    return {f"# moarch:{anchor}", f"<!-- moarch:{anchor} -->"}
+
+
+def anchor_line(anchor: str, relative_path: str) -> str:
+    """The line that marks [anchor] in [relative_path], to paste back by hand."""
+    if relative_path.endswith(".md"):
+        return f"<!-- moarch:{anchor} -->"
+    return f"# moarch:{anchor}"
+
+
+def has_anchor(source: str, anchor: str) -> bool:
+    """Whether [source] still has the line `insert_at_anchor` needs for [anchor]."""
+    markers = _anchor_markers(anchor)
+    return any(line.strip() in markers for line in source.splitlines())
+
+
 def insert_at_anchor(source: str, anchor: str, snippet: str, *, relative_path: str) -> str:
     """Returns [source] with [snippet] inserted on the lines above `# moarch:<anchor>`.
 
-    Markdown files mark the spot with `<!-- moarch:<anchor> -->` instead, since
-    a `#` line there would be a heading. The snippet takes the anchor's
-    indentation, so an anchor inside a function body gets indented code.
-    Inserting the same snippet twice is a no-op, which makes `create` safe to
-    re-run.
+    Markdown files mark the spot with `<!-- moarch:<anchor> -->` instead. The
+    snippet takes the anchor's indentation, so an anchor inside a function
+    body gets indented code. Inserting the same snippet twice is a no-op,
+    which makes `create` safe to re-run.
     """
-    markers = {f"# moarch:{anchor}", f"<!-- moarch:{anchor} -->"}
+    markers = _anchor_markers(anchor)
     lines = source.splitlines(keepends=True)
     for index, line in enumerate(lines):
         if line.strip() not in markers:

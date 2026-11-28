@@ -39,7 +39,7 @@ uv tool install --editable .           # install this checkout as `moarch-py`
 Behind a TLS-intercepting proxy, uv needs `UV_SYSTEM_CERTS=1`.
 
 **Run tools as `python -m <tool>`, never the `.venv/Scripts/*.exe` launchers**
-(`uv run pytest`, `uv run python -m mypy`…). On the maintainer's Windows machine, AVG's
+(`uv run python -m pytest`, not `uv run pytest`). On the maintainer's Windows machine, AVG's
 Auto-Sandbox sandboxes every such launcher and can freeze the PC; `python.exe`
 is not flagged. For the same reason the `scaffold` tests (which build fresh
 venvs) are skipped locally unless `MOARCH_PY_SCAFFOLD=1`; CI runs them.
@@ -67,7 +67,7 @@ venvs) are skipped locally unless `MOARCH_PY_SCAFFOLD=1`; CI runs them.
   snippets it adds to shared files (`_insert`, an `AnchorInsert`).
   `scaffold.plan_options(previous, options)` is the one planner: `init`
   passes no previous options, `create auth` / `security` / `worker` /
-  `realtime` / `service` pass the project's current ones, so adding an option
+  `realtime` / `service` / `observability` pass the project's current ones, so adding an option
   later ends exactly like ticking it at `init` (`tests/test_options.py`
   checks that for every option). Rules that keep this true: a template never
   uses `{% if options.<x> %}` for an option that can be added later; what
@@ -87,6 +87,17 @@ venvs) are skipped locally unless `MOARCH_PY_SCAFFOLD=1`; CI runs them.
 - **The manifest** (`manifest.py`, `.moarch-py.yaml`) records each generated
   file's hash *after* ruff formats it, so `update` can tell untouched files
   from edited ones.
+- **`update` and `doctor` decide purely, then act.** `scaffold.render_catalog`
+  renders every catalog file for the project's options without reading disk
+  (a test holds it equal to what `init` writes); `refresh.classify` sorts
+  each file into up to date / refreshable / needs review / edited / new /
+  deleted; `doctor.py` only reads files and returns `Finding`s. Formatting
+  (the project's ruff, in a scratch folder), writing and uv live in
+  `commands.py`. `update` never refreshes `api/v1/router.py`, `db/models.py`
+  or a module's files (`scaffold.is_left_to_create`, docs/adr/0009). A new
+  `# moarch:` anchor that a later `create` needs belongs in
+  `doctor._REGISTRY_ANCHORS` / `_MODULE_ANCHORS` unless an `AnchorInsert`
+  already names it.
 - **Module boundaries are a contract, not a convention.** `pyproject_file`
   writes an import-linter `independence` contract over `<package>.modules.*`
   that ignores only imports of `<package>.modules.*.public`. It uses wildcards,

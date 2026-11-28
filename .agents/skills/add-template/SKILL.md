@@ -33,14 +33,14 @@ description: "Add a file that moarch-py generates, or a new checklist option for
    in `options.CHECKLIST` (`key` equals the field name; it is what
    `.moarch-py.yaml` records under `stack`).
 2. Its packages in `dependencies.dependencies_for`.
-3. Its files: catalog entries with `when=lambda options: options.<key>`
-   (as a named module-level function, like `_docker`).
+3. Its files: catalog entries whose `when` is a named module-level predicate
+   returning `options.<key>`, like `_docker` in `catalog.py`.
 4. Anything it changes in shared files (`docker-compose.yml`, `ci.yml`,
    `README.md`, `AGENTS.md`) as `{% if options.<key> %}` blocks.
 5. Tests: one that it is present when on, and the existing
    `test_switched_off_options_leave_no_files` extended for "off".
 
-## An option beyond "What to generate" (auth, security, worker, realtime, services)
+## An option beyond "What to generate" (auth, security, worker, realtime, services, observability)
 
 1. The option: a field on `ProjectOptions` and a `ChecklistOption` in its
    `Checklist` (with `needs=` if it cannot work alone); a name in

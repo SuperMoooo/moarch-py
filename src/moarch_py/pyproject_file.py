@@ -131,6 +131,15 @@ def _import_linter_config(package: str) -> Table:
     return import_linter
 
 
+def import_linter_toml(package: str) -> str:
+    """The `[tool.importlinter]` table `init` writes, as TOML to paste back by hand."""
+    document = tomlkit.document()
+    tool = tomlkit.table(is_super_table=True)
+    tool["importlinter"] = _import_linter_config(package)
+    document["tool"] = tool
+    return tomlkit.dumps(document).strip() + "\n"
+
+
 def read_project_name(project_root: Path) -> str | None:
     """The `[project] name` of an existing pyproject.toml, or None."""
     path = project_root / "pyproject.toml"

@@ -117,6 +117,44 @@ def plan_options(
     return plan
 
 
+def render_catalog(options: ProjectOptions, *, uv_version: str | None) -> dict[str, str]:
+    """Every catalog file a project with [options] has, as `init` would write it now.
+
+    The same files and snippets `plan_options` writes for a new project, but
+    without reading the disk: `update` compares this with what is there.
+    A snippet whose target file is not in the catalog is left out, since
+    only catalog files are ever refreshed.
+    """
+    context = project_context(options, uv_version=uv_version)
+    package = options.name.package
+    files = {
+        spec.path_for(package): render_spec(spec, context) for spec in CATALOG if spec.when(options)
+    }
+    for insert in INSERTS:
+        path = insert.path_for(package)
+        if not insert.when(options) or path not in files:
+            continue
+        files[path] = insert_at_anchor(
+            files[path], insert.anchor, render_insert(insert, context), relative_path=path
+        )
+    return files
+
+
+def is_left_to_create(path: str, package: str) -> bool:
+    """Whether `update` leaves [path] alone because `create module`/`create model` add to it.
+
+    The manifest does not record models, so a fresh render of these files
+    would drop the registrations `create` added (docs/adr/0009).
+    """
+    registries = {f"src/{package}/api/v1/router.py", f"src/{package}/db/models.py"}
+    return path in registries or path.startswith(f"src/{package}/modules/")
+
+
+def is_module_file(path: str, package: str) -> bool:
+    """Whether [path] is inside a module or its tests, where `create` writes files of its own."""
+    return path.startswith((f"src/{package}/modules/", "tests/modules/"))
+
+
 def _read(root: Path, path: str, anchor: str) -> str:
     """A file a snippet goes into; a missing one says which anchor it needed."""
     target = root / path

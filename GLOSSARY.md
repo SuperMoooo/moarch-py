@@ -38,6 +38,21 @@ A checklist option ticked automatically because another ticked option cannot
 work without it, shown as "(needed by …)".
 _Avoid_: Dependency, prerequisite, implied option
 
+## Keeping a project current
+
+**Refresh**:
+Rewriting an untouched generated file from the current templates.
+_Avoid_: Regenerate, sync, upgrade
+
+**Edited file**:
+A generated file whose content no longer matches what moarch-py last wrote.
+_Avoid_: Modified, dirty, changed file
+
+**Needs review**:
+An edited file whose template has also changed since moarch-py last wrote it;
+it is shown, never overwritten unless the owner forces it.
+_Avoid_: Conflict
+
 ## Auth
 
 **Access token**:

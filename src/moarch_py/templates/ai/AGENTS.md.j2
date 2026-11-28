@@ -28,7 +28,14 @@ uv run alembic upgrade head
 {% endif %}
 moarch-py create module <name>               # a new module: public.py + every layer, registered
 moarch-py create model <module> <name>       # another model in a module: class, schemas, repository, test
+moarch-py update                             # refresh generated files you have not edited (--diff to preview)
+moarch-py doctor                             # check the project; --fix repairs what needs no decision
+moarch-py release bump <major|minor|patch> --changelog   # raise the version, add a CHANGELOG entry
 ```
+
+`moarch-py update` never overwrites a file you edited: it lists it as
+*needs review* and exits 1. Read `moarch-py update <slug> --diff`, then bring
+the template's change in by hand, or take the template with `--force`.
 
 Add packages with `uv add <pkg>` (`--dev` for tools). Never `pip install`, and
 never edit `uv.lock` by hand.

@@ -19,6 +19,9 @@ runs, quoting the lines that matter as `path:line`, numbered.
 | `moarch-py init shop-api` | `cli.py` → `init()` | `commands.run_init` → `resolve_project_root` → `collect_options` (flags or `wizard.py`) → `scaffold.plan_project` (each `catalog` spec → `render`) → `pyproject_file.build_pyproject` → `FilePlan.write` → `uv add` → `ruff format` → `git init` → `.moarch-py.yaml` |
 | `moarch-py create module orders` | `cli.py` → `create_module()` | `commands.run_create_module` → `load_manifest` → `ModuleName.parse` → `scaffold.plan_module` (module templates + `insert_at_anchor` ×3) → write → format → manifest |
 | `moarch-py create model orders order_lines` | `cli.py` → `create_model()` | `commands.run_create_model` → `ModelName.parse` → `scaffold.plan_model` (model snippets + `insert_at_anchor` ×5) → `_write_and_record` |
+| `moarch-py update` | `cli.py` → `update()` | `commands.run_update` → `select_specs` → `scaffold.render_catalog` (no disk) → `_format_like_the_project` (the project's ruff, in a scratch folder) → `refresh.classify` per file → `refresh.files_to_write` → write → manifest; exit 1 if anything needs review |
+| `moarch-py doctor --fix` | `cli.py` → `doctor()` | `commands.run_doctor` → `doctor.check_project` (files) + `_check_lock` (`uv lock --check`) → `_apply_fixes` → check again → report |
+| `moarch-py release bump minor` | `cli.py` → `release_bump()` | `commands.run_release_bump` → `uv version --bump minor` → `changelog.add_entry` with `--changelog` |
 | A name becomes identifiers | `naming.py` | `ProjectName.parse` / `ModuleName.parse` → every form the templates use |
 | A file conflicts | `FilePlan.conflicts` | `FileConflictError` before anything is written → `cli._run` prints it, exit 1 |
 

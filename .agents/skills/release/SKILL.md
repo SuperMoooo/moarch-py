@@ -14,6 +14,8 @@ description: "Release a new moarch-py version to PyPI: pick the semver bump, upd
    *Every change bumps the version*); confirm it is past the last tag.
    It lives in `pyproject.toml` only (`moarch_py.__version__` reads it from
    the installed metadata): `uv version --bump <major|minor|patch>`.
+   (`moarch-py release bump` is the command moarch-py gives generated
+   projects; this repository bumps with uv directly.)
    Skip the bump when no tag exists yet and `uv version --short` is already
    the version to release (the first release): bumping then makes the tag
    and `pyproject.toml` disagree, and `release.yml` refuses to publish.

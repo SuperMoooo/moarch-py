@@ -8,6 +8,7 @@ import pytest
 from typer.testing import CliRunner
 
 from moarch_py.cli import app
+from moarch_py.manifest import MANIFEST_FILE, ProjectManifest
 
 # Each run creates fresh virtual environments, which antivirus Auto-Sandbox
 # heuristics scan one by one; on a Windows machine with AVG that can freeze it.
@@ -108,3 +109,61 @@ def test_a_preset_project_with_every_option_passes_its_own_checks(
     _run([*python, "mypy", "src"], tmp_path / "demo-api")
     _run(["uv", "run", "python", "-c", _LINT_IMPORTS], tmp_path / "demo-api")
     _run([*python, "pytest", "-q"], tmp_path / "demo-api")
+
+
+def test_update_doctor_and_release_bump_keep_a_real_project_current(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    runner = CliRunner()
+    assert runner.invoke(app, ["init", "demo-api", "--all"]).exit_code == 0
+    project = tmp_path / "demo-api"
+    at_project = ["-p", str(project)]
+    assert runner.invoke(app, ["create", "module", "orders", *at_project]).exit_code == 0
+
+    # Freshly generated: the formatted templates match every file exactly.
+    healthy = runner.invoke(app, ["doctor", *at_project])
+    assert healthy.exit_code == 0, healthy.output
+    current = runner.invoke(app, ["update", *at_project])
+    assert current.exit_code == 0, current.output
+    assert "Wrote" not in current.output
+
+    # A file as an older moarch-py wrote it, untouched since: refreshed.
+    agents = project / "AGENTS.md"
+    template_agents = agents.read_text(encoding="utf-8")
+    _pretend_written(project, "AGENTS.md", "# AGENTS.md\n\nAn older guide.\n")
+    refreshed = runner.invoke(app, ["update", *at_project])
+    assert refreshed.exit_code == 0, refreshed.output
+    assert agents.read_text(encoding="utf-8") == template_agents
+
+    # Edited by its owner, and its template moved on too: kept until forced.
+    main = project / "src/demo_api/main.py"
+    template_main = main.read_text(encoding="utf-8")
+    _pretend_written(project, "src/demo_api/main.py", "# an older main.py\n")
+    main.write_text("# the owner's main.py\n", encoding="utf-8")
+    review = runner.invoke(app, ["update", *at_project])
+    assert review.exit_code == 1, review.output
+    assert main.read_text(encoding="utf-8") == "# the owner's main.py\n"
+    forced = runner.invoke(app, ["update", "--force", *at_project])
+    assert forced.exit_code == 0, forced.output
+    assert main.read_text(encoding="utf-8") == template_main
+
+    (project / ".env").unlink()
+    assert runner.invoke(app, ["doctor", *at_project]).exit_code == 1
+    fixed = runner.invoke(app, ["doctor", "--fix", *at_project])
+    assert fixed.exit_code == 0, fixed.output
+    assert (project / ".env").exists()
+
+    bumped = runner.invoke(app, ["release", "bump", "minor", "--changelog", *at_project])
+    assert bumped.exit_code == 0, bumped.output
+    assert 'version = "0.2.0"' in (project / "pyproject.toml").read_text(encoding="utf-8")
+    assert "## 0.2.0 — " in (project / "CHANGELOG.md").read_text(encoding="utf-8")
+
+
+def _pretend_written(project: Path, path: str, content: str) -> None:
+    """Puts [content] at [path] and records it, as if moarch-py had written it so."""
+    (project / path).write_text(content, encoding="utf-8")
+    manifest = ProjectManifest.load(project)
+    assert manifest is not None
+    manifest.record({path: content})
+    (project / MANIFEST_FILE).write_text(manifest.render(), encoding="utf-8")

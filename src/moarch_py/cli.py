@@ -14,13 +14,20 @@ from moarch_py.commands import (
     AddOptionsRequest,
     CreateModelRequest,
     CreateModuleRequest,
+    DoctorRequest,
     InitRequest,
+    ReleaseBumpRequest,
+    UpdateRequest,
     UsageError,
+    VersionPart,
     keys_for,
     run_add_options,
     run_create_model,
     run_create_module,
+    run_doctor,
     run_init,
+    run_release_bump,
+    run_update,
 )
 from moarch_py.file_plan import AnchorNotFoundError, FileConflictError
 from moarch_py.naming import InvalidNameError
@@ -33,7 +40,7 @@ from moarch_py.scaffold import (
     UnknownModuleError,
 )
 from moarch_py.terminal import FAILED, error_console, make_output_safe
-from moarch_py.uv_runner import ToolMissingError
+from moarch_py.uv_runner import CommandFailedError, ToolMissingError
 from moarch_py.wizard import WizardCancelledError
 
 app = typer.Typer(
@@ -44,6 +51,8 @@ app = typer.Typer(
 )
 create_app = typer.Typer(help="Add a piece to an existing moarch-py project.", no_args_is_help=True)
 app.add_typer(create_app, name="create")
+release_app = typer.Typer(help="Release the project: raise its version.", no_args_is_help=True)
+app.add_typer(release_app, name="release")
 
 # Errors that mean "the command could not do what was asked", shown as one
 # message rather than a traceback.
@@ -57,6 +66,8 @@ _EXPECTED_ERRORS = (
     ModelExistsError,
     MissingTargetError,
     ToolMissingError,
+    # ruff or uv failing inside the project (update, doctor, release bump).
+    CommandFailedError,
 )
 
 
@@ -313,6 +324,66 @@ def create_observability(
     """Observability: OpenTelemetry tracing (Grafana locally), Sentry, Prometheus metrics."""
     _list_or_add(
         "observability", names, project, show_list=show_list, dry_run=dry_run, install=install
+    )
+
+
+@app.command()
+def update(
+    name: Annotated[
+        str | None,
+        typer.Argument(help="One file (its slug) or a group. Leave out to check every file."),
+    ] = None,
+    show_list: Annotated[
+        bool, typer.Option("--list", help="List every name and group update accepts.")
+    ] = False,
+    show_diff: Annotated[
+        bool, typer.Option("--diff", help="Show what a refresh would change; write nothing.")
+    ] = False,
+    dry_run: Annotated[bool, _DRY_RUN] = False,
+    force: Annotated[
+        bool, typer.Option("--force", help="Also overwrite files you edited (your edits are lost).")
+    ] = False,
+    project: Annotated[Path, _PROJECT] = Path("."),
+) -> None:
+    """Refresh generated files you have not edited from the current templates."""
+    _run(
+        lambda: run_update(
+            UpdateRequest(
+                name=name,
+                project_root=project,
+                show_list=show_list,
+                show_diff=show_diff,
+                dry_run=dry_run,
+                force=force,
+            )
+        )
+    )
+
+
+@app.command()
+def doctor(
+    fix: Annotated[
+        bool, typer.Option("--fix", help="Repair what needs no decision, then check again.")
+    ] = False,
+    project: Annotated[Path, _PROJECT] = Path("."),
+) -> None:
+    """Check the project: manifest, files, anchors, .env, packages, uv.lock, module boundaries."""
+    _run(lambda: run_doctor(DoctorRequest(project_root=project, fix=fix)))
+
+
+@release_app.command("bump")
+def release_bump(
+    part: Annotated[VersionPart, typer.Argument(help="The part of the version to raise.")],
+    changelog: Annotated[
+        bool, typer.Option("--changelog", help="Add an entry for the new version to CHANGELOG.md.")
+    ] = False,
+    project: Annotated[Path, _PROJECT] = Path("."),
+) -> None:
+    """Raise the version in pyproject.toml (with uv); never commits or tags."""
+    _run(
+        lambda: run_release_bump(
+            ReleaseBumpRequest(part=part, project_root=project, changelog=changelog)
+        )
     )
 
 

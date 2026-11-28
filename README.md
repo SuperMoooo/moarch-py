@@ -61,9 +61,41 @@ moarch-py create service --list     # every name a create command takes (also se
 Every `create <option>` takes `-p <project>`, `--dry-run` and `--no-install`,
 and adds exactly what ticking the option at `init` would have.
 
+### Keeping a project current
+
+```bash
+moarch-py update                    # refresh every generated file you have not edited
+moarch-py update ai                 # one group (update --list shows them all)
+moarch-py update readme --diff      # one file: show what a refresh would change
+moarch-py update --dry-run          # report only; write nothing
+moarch-py update --force            # also overwrite files you edited (your edits are lost)
+
+moarch-py doctor                    # check the manifest, files, anchors, .env, packages, uv.lock, module boundaries
+moarch-py doctor --fix              # repair what needs no decision, then check again
+
+moarch-py release bump <major|minor|patch> [--changelog]   # raise the version with uv
+```
+
+`update` compares each generated file with what moarch-py last wrote (the
+hashes in `.moarch-py.yaml`) and with what the current templates render:
+
+- **untouched**, template changed: refreshed;
+- **edited**, template changed: *needs review*, listed and never overwritten
+  without `--force`; `update` exits 1 while one is left, so CI can notice;
+- **new** in this moarch-py version: listed; `moarch-py update <slug>` adds it;
+- no longer generated: listed for you to delete.
+
+It never touches `pyproject.toml`, nor `api/v1/router.py`, `db/models.py` and
+the files inside a module, which `create` adds lines to
+([ADR 0009](docs/adr/0009-update-leaves-module-registrations-alone.md)). It
+needs the project's environment (`uv sync`), because it formats with the
+project's own ruff before comparing. Run `git diff` after an update, before
+committing.
+
+`release bump` works in any uv project and never commits or tags.
+
 Coming next, with the same syntax as the Flutter moarch:
-`create auth --github`, `create version v2`, `create tests`,
-`update [name|group]`, `doctor [--fix]` and `release bump`.
+`create auth --github`, `create version v2` and `create tests`.
 
 `create feature` still works as a hidden alias of `create module` (its name in
 0.1.0, and the Flutter moarch's word).

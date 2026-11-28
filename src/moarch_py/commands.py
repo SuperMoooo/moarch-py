@@ -1,13 +1,24 @@
-"""What `init` and each `create` command do, step by step, including disk and uv."""
+"""What each command does, step by step, including disk, uv, ruff and output."""
 
 from __future__ import annotations
 
+import difflib
+import re
 import shutil
 import sys
+import tempfile
 from dataclasses import dataclass
+from datetime import date
+from enum import StrEnum
 from pathlib import Path
 
+import yaml
+
+from moarch_py import __version__
+from moarch_py.catalog import CATALOG, ScaffoldSpec
+from moarch_py.changelog import add_entry
 from moarch_py.dependencies import dependencies_for
+from moarch_py.doctor import Finding, FixKind, check_project
 from moarch_py.file_plan import FilePlan
 from moarch_py.manifest import MANIFEST_FILE, ProjectManifest, hash_content
 from moarch_py.naming import ModelName, ModuleName, ProjectName
@@ -22,14 +33,18 @@ from moarch_py.options import (
 )
 from moarch_py.presets import PRESETS_BY_SLUG, InitPreset
 from moarch_py.pyproject_file import build_pyproject, read_project_name
+from moarch_py.refresh import FileCheck, FileStatus, classify, files_to_write
 from moarch_py.scaffold import (
     PYTHON_VERSION,
+    is_left_to_create,
+    is_module_file,
     load_manifest,
     options_from_manifest,
     plan_model,
     plan_module,
     plan_options,
     plan_project,
+    render_catalog,
 )
 from moarch_py.terminal import FAILED, OK, WARNING, console
 from moarch_py.uv_runner import CommandFailedError, run, uv_version
@@ -479,3 +494,445 @@ def _print_option_next_steps(root: Path, options: ProjectOptions) -> None:
         console.print("  uv run alembic upgrade head")
     console.print("  uv run pytest")
     console.print("  the guides in docs/ explain each part")
+
+
+# ── Keeping a project current: update, doctor, release bump ──
+
+
+def _load_readable_manifest(root: Path) -> ProjectManifest:
+    """The project's manifest, or a UsageError when it exists but cannot be read."""
+    try:
+        return load_manifest(root)
+    except (yaml.YAMLError, KeyError, TypeError, ValueError) as error:
+        raise UsageError(
+            f"{MANIFEST_FILE} cannot be read ({error}). Restore it from git; "
+            "moarch-py cannot tell generated files from edited ones without it."
+        ) from error
+
+
+def _version_parts(version: str) -> tuple[int, ...]:
+    """`0.5.0` → (0, 5, 0), for comparing moarch-py versions."""
+    return tuple(int(part) for part in re.findall(r"\d+", version)[:3])
+
+
+def _is_written_by_newer(manifest: ProjectManifest) -> bool:
+    """Whether a newer moarch-py than this one last wrote the project."""
+    return _version_parts(manifest.version) > _version_parts(__version__)
+
+
+def _refuse_if_written_by_newer(manifest: ProjectManifest) -> None:
+    """Stops a write that would take the project's files back to older templates."""
+    if _is_written_by_newer(manifest):
+        raise UsageError(
+            f"This project was last written by moarch-py {manifest.version}, and this is "
+            f"{__version__}. Upgrade first: uv tool upgrade moarch-py"
+        )
+
+
+def _format_like_the_project(root: Path, files: dict[str, str]) -> dict[str, str]:
+    """[files] as they would read after the project's own ruff formats and fixes them.
+
+    The manifest records hashes after ruff ran, so a fresh render is only
+    comparable once it has been through the same steps (`init` runs
+    `ruff format` then `ruff check --fix`). They run on copies in a scratch
+    folder beside a copy of the project's pyproject.toml, so the project's
+    ruff settings apply and nothing in the project is touched.
+    """
+    python_files = {path: content for path, content in files.items() if path.endswith(".py")}
+    if not python_files:
+        return dict(files)
+    ruff = ["uv", "run", "--project", str(root), "python", "-m", "ruff"]
+    with tempfile.TemporaryDirectory(prefix="moarch-py-") as scratch_dir:
+        scratch = Path(scratch_dir)
+        shutil.copyfile(root / "pyproject.toml", scratch / "pyproject.toml")
+        for path, content in python_files.items():
+            target = scratch / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(content, encoding="utf-8", newline="\n")
+        run([*ruff, "format", "--quiet", "."], cwd=scratch)
+        # --exit-zero: a rule ruff cannot fix is the owner's to see in their
+        # own `ruff check`, not a reason to stop comparing.
+        run([*ruff, "check", "--fix", "--quiet", "--exit-zero", "."], cwd=scratch)
+        formatted = {path: (scratch / path).read_text(encoding="utf-8") for path in python_files}
+    return {**files, **formatted}
+
+
+def _require_environment(root: Path, command: str) -> None:
+    """Stops [command] when the project has no environment to run its ruff in."""
+    if not (root / ".venv").exists():
+        raise UsageError(
+            f"The project has no environment yet. Run `uv sync` in it first, so "
+            f"`moarch-py {command}` can format files the way the project does."
+        )
+
+
+def _read_if_exists(path: Path) -> str | None:
+    return path.read_text(encoding="utf-8") if path.exists() else None
+
+
+@dataclass(frozen=True)
+class UpdateRequest:
+    """Everything `moarch-py update` was called with."""
+
+    name: str | None
+    project_root: Path
+    show_list: bool
+    show_diff: bool
+    dry_run: bool
+    force: bool
+
+
+def select_specs(specs: list[ScaffoldSpec], name: str | None) -> list[ScaffoldSpec]:
+    """The project's catalog files that [name] (a slug, a group, or nothing for all) picks."""
+    if name is None:
+        return specs
+    by_slug = [spec for spec in specs if spec.slug == name]
+    if by_slug:
+        return by_slug
+    by_group = [spec for spec in specs if spec.group == name]
+    if by_group:
+        return by_group
+    if any(spec.slug == name or spec.group == name for spec in CATALOG):
+        raise UsageError(f"This project does not have '{name}': its options do not include it.")
+    raise UsageError(f"No file or group '{name}'. `moarch-py update --list` shows every name.")
+
+
+def _print_update_names(specs: list[ScaffoldSpec], package: str) -> None:
+    """`update --list`: every slug and group this project's `update` accepts."""
+    console.print("[bold]Groups[/]")
+    for group in sorted({spec.group for spec in specs}):
+        console.print(f"  {group}")
+    console.print("[bold]Files[/]")
+    for spec in sorted(specs, key=lambda spec: spec.slug):
+        console.print(f"  {spec.slug:28} {spec.group:14} {spec.path_for(package)}")
+
+
+def run_update(request: UpdateRequest) -> None:
+    """`moarch-py update [name|group]`: refreshes untouched generated files.
+
+    Each catalog file is rendered for the project's options, formatted like
+    the project, and compared with the disk and the manifest (refresh.py).
+    Untouched files are refreshed; edited ones are shown, written only with
+    `--force`. Exits 1 while anything still needs review.
+    """
+    root = request.project_root.resolve()
+    manifest = _load_readable_manifest(root)
+    options = options_from_manifest(manifest)
+    package = manifest.package
+    specs = [spec for spec in CATALOG if spec.when(options)]
+    if request.show_list:
+        _print_update_names(specs, package)
+        return
+    _refuse_if_written_by_newer(manifest)
+    selected = select_specs(specs, request.name)
+    _require_environment(root, "update")
+
+    rendered = render_catalog(options, uv_version=uv_version())
+    kept = [spec for spec in selected if is_left_to_create(spec.path_for(package), package)]
+    to_check = [spec for spec in selected if spec not in kept]
+    with console.status("Rendering and formatting the templates..."):
+        expected = _format_like_the_project(
+            root, {spec.path_for(package): rendered[spec.path_for(package)] for spec in to_check}
+        )
+    checks = []
+    for spec in to_check:
+        path = spec.path_for(package)
+        current = _read_if_exists(root / path)
+        status = classify(
+            expected=expected[path], current=current, recorded_hash=manifest.files.get(path)
+        )
+        checks.append(FileCheck(path, spec.slug, status, expected[path], current))
+
+    # Only a plain `update` looks past the catalog, at files it no longer makes.
+    retired: list[str] = []
+    forgotten: list[str] = []
+    if request.name is None:
+        for path in sorted(manifest.files):
+            if path in rendered or is_module_file(path, package):
+                continue
+            (retired if (root / path).exists() else forgotten).append(path)
+
+    named_slug = request.name if any(spec.slug == request.name for spec in specs) else None
+    writes = files_to_write(checks, force=request.force, named_slug=named_slug)
+    is_preview = request.dry_run or request.show_diff
+    _print_update_report(
+        checks,
+        writes,
+        kept=[spec.path_for(package) for spec in kept],
+        retired=retired,
+        is_preview=is_preview,
+    )
+    if request.show_diff:
+        _print_diffs(checks)
+    if not is_preview:
+        _apply_update(root, manifest, checks, writes, forgotten)
+
+    needs_review = [
+        check for check in checks if check.status is FileStatus.NEEDS_REVIEW and check not in writes
+    ]
+    if needs_review:
+        raise SystemExit(1)
+
+
+def _print_update_report(
+    checks: list[FileCheck],
+    writes: list[FileCheck],
+    *,
+    kept: list[str],
+    retired: list[str],
+    is_preview: bool,
+) -> None:
+    """What `update` found, one heading per status, and what to run next."""
+    by_status: dict[FileStatus, list[FileCheck]] = {status: [] for status in FileStatus}
+    for check in checks:
+        by_status[check.status].append(check)
+
+    console.print(f"{OK} {len(by_status[FileStatus.UP_TO_DATE])} up to date")
+    if writes:
+        written = "Would write" if is_preview else "Wrote"
+        console.print(f"[bold]{written}[/] ({len(writes)})")
+        for check in writes:
+            console.print(f"  {check.path}   ({check.status})")
+    pending = [check for check in by_status[FileStatus.NEEDS_REVIEW] if check not in writes]
+    if pending:
+        console.print(
+            f"{WARNING} [bold]Needs review[/] ({len(pending)}): you edited these and their "
+            "templates changed. See how with --diff; take the template with --force "
+            "(your edits are lost)."
+        )
+        for check in pending:
+            console.print(f"  {check.path}   moarch-py update {check.slug} --diff")
+    _print_paths("Edited, template unchanged: kept", by_status[FileStatus.EDITED])
+    new = [check for check in by_status[FileStatus.NEW] if check not in writes]
+    if new:
+        console.print(f"[bold]New in moarch-py {__version__}[/] ({len(new)}): add one by name")
+        for check in new:
+            console.print(f"  {check.path}   moarch-py update {check.slug}")
+    _print_paths("Deleted: `moarch-py doctor --fix` restores them", by_status[FileStatus.DELETED])
+    if kept:
+        console.print(f"[bold]Kept[/] ({len(kept)}): `create` adds lines to these")
+    if retired:
+        console.print(
+            f"[bold]No longer generated by moarch-py[/] ({len(retired)}): "
+            "delete them if you do not use them"
+        )
+        for path in retired:
+            console.print(f"  {path}")
+
+
+def _print_paths(title: str, checks: list[FileCheck]) -> None:
+    """A heading with a count, then one path per line; nothing when [checks] is empty."""
+    if not checks:
+        return
+    console.print(f"[bold]{title}[/] ({len(checks)})")
+    for check in checks:
+        console.print(f"  {check.path}")
+
+
+def _print_diffs(checks: list[FileCheck]) -> None:
+    """A unified diff per file a refresh would change, from the disk to the template."""
+    changing = {FileStatus.REFRESHABLE, FileStatus.NEEDS_REVIEW, FileStatus.NEW}
+    for check in checks:
+        if check.status not in changing:
+            continue
+        diff = difflib.unified_diff(
+            (check.current or "").splitlines(keepends=True),
+            check.expected.splitlines(keepends=True),
+            fromfile=f"{check.path} (yours)",
+            tofile=f"{check.path} (template)",
+        )
+        console.print("".join(diff), markup=False, highlight=False, end="")
+
+
+def _apply_update(
+    root: Path,
+    manifest: ProjectManifest,
+    checks: list[FileCheck],
+    writes: list[FileCheck],
+    forgotten: list[str],
+) -> None:
+    """Writes [writes], records every file now matching its template, drops [forgotten]."""
+    for check in writes:
+        target = root / check.path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(check.expected, encoding="utf-8", newline="\n")
+    matching = [*writes, *(check for check in checks if check.status is FileStatus.UP_TO_DATE)]
+    before = dict(manifest.files)
+    manifest.record({check.path: check.expected for check in matching})
+    for path in forgotten:
+        manifest.files.pop(path, None)
+    if manifest.files != before:
+        (root / MANIFEST_FILE).write_text(manifest.render(), encoding="utf-8", newline="\n")
+
+
+@dataclass(frozen=True)
+class DoctorRequest:
+    """Everything `moarch-py doctor` was called with."""
+
+    project_root: Path
+    fix: bool
+
+
+def run_doctor(request: DoctorRequest) -> None:
+    """`moarch-py doctor [--fix]`: reports what would stop the project or a later command.
+
+    With --fix it first repairs what needs no decision (doctor.FixKind), then
+    checks again and reports what is left. Exits 1 while a problem remains.
+    """
+    root = request.project_root.resolve()
+    manifest = _load_readable_manifest(root)
+    options = options_from_manifest(manifest)
+    if request.fix:
+        _refuse_if_written_by_newer(manifest)
+    findings = _diagnose(root, manifest, options)
+    fixable = [finding for finding in findings if finding.fix]
+    if request.fix and fixable:
+        _apply_fixes(root, manifest, options, fixable)
+        findings = _diagnose(root, manifest, options)
+
+    for finding in findings:
+        marker = WARNING if finding.is_warning else FAILED
+        console.print(f"{marker} {finding.problem}", highlight=False)
+        console.print(f"    {finding.advice}", markup=False, highlight=False)
+    problems = [finding for finding in findings if not finding.is_warning]
+    if problems:
+        still_fixable = sum(1 for finding in problems if finding.fix)
+        hint = (
+            f"; {still_fixable} can be fixed with --fix"
+            if still_fixable and not request.fix
+            else ""
+        )
+        console.print(f"\n{len(problems)} problem(s){hint}")
+        raise SystemExit(1)
+    console.print(f"{OK} The project is healthy")
+
+
+def _diagnose(root: Path, manifest: ProjectManifest, options: ProjectOptions) -> list[Finding]:
+    """Every check: the file-based ones (doctor.py), then those that need uv."""
+    findings = check_project(root, manifest, options)
+    findings.extend(_check_lock(root))
+    if _is_written_by_newer(manifest):
+        findings.append(
+            Finding(
+                problem=f"moarch-py {manifest.version} last wrote this project; this is "
+                f"{__version__}",
+                advice="upgrade (uv tool upgrade moarch-py) before `doctor --fix` or `update`",
+                is_warning=True,
+            )
+        )
+    return findings
+
+
+def _check_lock(root: Path) -> list[Finding]:
+    """Whether uv.lock exists and still matches pyproject.toml."""
+    if shutil.which("uv") is None:
+        return [
+            Finding(
+                problem="uv is not installed, so uv.lock was not checked",
+                advice="install uv: https://docs.astral.sh/uv/getting-started/installation/",
+                is_warning=True,
+            )
+        ]
+    if not (root / "uv.lock").exists():
+        return [
+            Finding(
+                problem="uv.lock is missing",
+                advice="`moarch-py doctor --fix` runs `uv lock`; commit the file it writes",
+                fix=FixKind.LOCK,
+            )
+        ]
+    try:
+        run(["uv", "lock", "--check"], cwd=root)
+    except CommandFailedError as error:
+        return [
+            Finding(
+                problem="uv.lock does not match pyproject.toml",
+                advice=f"`moarch-py doctor --fix` runs `uv lock`. uv said: {error.output}",
+                fix=FixKind.LOCK,
+            )
+        ]
+    return []
+
+
+def _apply_fixes(
+    root: Path, manifest: ProjectManifest, options: ProjectOptions, findings: list[Finding]
+) -> None:
+    """Makes each repair in [findings], in an order where one does not undo another."""
+    targets: dict[FixKind, list[str]] = {}
+    for finding in findings:
+        if finding.fix is not None:
+            targets.setdefault(finding.fix, []).extend(finding.targets)
+    try:
+        if FixKind.COPY_ENV in targets:
+            shutil.copyfile(root / ".env.example", root / ".env")
+            console.print(f"{OK} Copied .env.example to .env; fill in your values")
+        if FixKind.RESTORE_FILE in targets:
+            _restore_files(root, manifest, options, targets[FixKind.RESTORE_FILE])
+        if FixKind.ADD_PACKAGES in targets:
+            run(["uv", "add", *targets[FixKind.ADD_PACKAGES]], cwd=root)
+            console.print(f"{OK} Added {', '.join(targets[FixKind.ADD_PACKAGES])}")
+        if FixKind.ADD_DEV_PACKAGES in targets:
+            run(["uv", "add", "--dev", *targets[FixKind.ADD_DEV_PACKAGES]], cwd=root)
+            console.print(f"{OK} Added {', '.join(targets[FixKind.ADD_DEV_PACKAGES])}")
+        # `uv add` re-locks on its own, so a lock after it would only repeat it.
+        has_added = FixKind.ADD_PACKAGES in targets or FixKind.ADD_DEV_PACKAGES in targets
+        if FixKind.LOCK in targets and not has_added:
+            run(["uv", "lock"], cwd=root)
+            console.print(f"{OK} Updated uv.lock")
+    except (CommandFailedError, UsageError) as error:
+        # The checks run again after this, so whatever is left is still reported.
+        console.print(f"{FAILED} {error}")
+
+
+def _restore_files(
+    root: Path, manifest: ProjectManifest, options: ProjectOptions, paths: list[str]
+) -> None:
+    """Writes deleted catalog files again from their templates and records them."""
+    _require_environment(root, "doctor --fix")
+    rendered = render_catalog(options, uv_version=uv_version())
+    restored = _format_like_the_project(root, {path: rendered[path] for path in paths})
+    for path, content in restored.items():
+        target = root / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8", newline="\n")
+    manifest.record(restored)
+    (root / MANIFEST_FILE).write_text(manifest.render(), encoding="utf-8", newline="\n")
+    console.print(f"{OK} Restored {', '.join(paths)}")
+
+
+class VersionPart(StrEnum):
+    """The part of a version `release bump` raises."""
+
+    MAJOR = "major"
+    MINOR = "minor"
+    PATCH = "patch"
+
+
+@dataclass(frozen=True)
+class ReleaseBumpRequest:
+    """Everything `moarch-py release bump` was called with."""
+
+    part: VersionPart
+    project_root: Path
+    changelog: bool
+
+
+def run_release_bump(request: ReleaseBumpRequest) -> None:
+    """`moarch-py release bump <part> [--changelog]`: raises the version in pyproject.toml.
+
+    uv makes the bump, so the version is written the way uv writes it. Works
+    in any uv project, generated by moarch-py or not. Never commits or tags.
+    """
+    root = request.project_root.resolve()
+    if not (root / "pyproject.toml").exists():
+        raise UsageError(f"No pyproject.toml in {root}: run this in the project's folder.")
+    output = run(["uv", "version", "--bump", request.part.value, "--short"], cwd=root)
+    # The version is the last line; uv may print what it resolved above it.
+    version = output.splitlines()[-1].strip()
+    console.print(f"{OK} Version {version} in pyproject.toml")
+    if request.changelog:
+        changelog_path = root / "CHANGELOG.md"
+        updated = add_entry(_read_if_exists(changelog_path), version, date.today())
+        changelog_path.write_text(updated, encoding="utf-8", newline="\n")
+        console.print(f"{OK} Added a {version} entry to CHANGELOG.md; write what changed in it")
+    console.print(f"\n[bold]Next:[/] commit, then tag that commit: git tag v{version}")

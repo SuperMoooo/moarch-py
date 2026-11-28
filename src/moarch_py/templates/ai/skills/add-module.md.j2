@@ -72,14 +72,14 @@ resources should never be deleted).
 ## 7. The public interface (`public.py`)
 
 List only what other modules need today; start with the generated
-`find_<name>` or delete it. Every function returns schemas (never a model),
+`find_<singular>` (`find_order` in `orders`) or delete it. Every function returns schemas (never a model),
 takes the caller's session and never commits. List each name in `__all__`:
 it is the interface at a glance, and mypy `--strict` refuses to let another
 module import a schema `public.py` only imported unless it is listed there.
 
 ## 8. The mocks (`mocks.py`)
 
-`sample_<name>()` builds the data the endpoints serve with
+`sample_<module>()` (`sample_orders()` in `orders`) builds the data the endpoints serve with
 `MOCK_RESPONSES=true`. Give every new column a realistic value there, so a
 client sees what real data will look like. `<Name>MockService` must override
 every public method of the service: add a mock for each method you add.

@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.5.0 — 28/11/2026
+
+**`update`, `doctor` and `release bump`**, with the Flutter moarch's grammar.
+
+- `moarch-py update [name|group]` refreshes every generated file you have not
+  edited from the current templates. A file you edited whose template also
+  changed *needs review*: it is listed, shown with `--diff`, and overwritten
+  only with `--force`; `update` exits 1 while one is left. Files new in this
+  version are listed (`moarch-py update <slug>` adds one), and files moarch-py
+  no longer generates are listed for you to delete. `--list` shows every name
+  and group; `--dry-run` writes nothing. It leaves `pyproject.toml`,
+  `api/v1/router.py`, `db/models.py` and every module's files alone, since
+  `create` adds lines to them (docs/adr/0009), and it needs the project's
+  environment (`uv sync`) to format like the project before comparing.
+- `moarch-py doctor [--fix]` checks the manifest, deleted generated files,
+  modules without a folder, lost `# moarch:` anchors, `.env`, the packages
+  each option needs, `uv.lock` and the import-linter contract. `--fix`
+  restores deleted generated files, copies `.env.example`, `uv add`s missing
+  packages and runs `uv lock`; the rest is reported with the step to take.
+  Exits 1 while a problem is left.
+- `moarch-py release bump <major|minor|patch> [--changelog]` raises the
+  version in `pyproject.toml` with uv and, with `--changelog`, adds a dated
+  entry to `CHANGELOG.md`. It works in any uv project and never commits or tags.
+- `update` and `doctor --fix` refuse a project last written by a newer moarch-py.
+
+**In generated projects:** `AGENTS.md` lists the three commands and says how
+to handle a file that needs review. The `moarch-add-module` skill spells out
+its placeholders: `find_<singular>` (`find_order` in `orders`) and
+`sample_<module>()` (`sample_orders()`), which had both been written `<name>`.
+To get both in an existing project: `uv tool upgrade moarch-py`, then
+`moarch-py update ai`.
+
+moarch-py's own agent guide (`AGENTS.md`, the `add-template` skill) now lists
+`create observability` among the commands that add options, and states the
+`python -m` rule and the catalog-predicate form without contradicting itself.
+
 ## 0.4.0 — 27/11/2026
 
 **Observability.**
