@@ -1,6 +1,5 @@
 """Generates real projects and runs their own checks. Slow and needs network: `-m scaffold`."""
 
-import os
 import subprocess
 from pathlib import Path
 
@@ -10,16 +9,7 @@ from typer.testing import CliRunner
 from moarch_py.cli import app
 from moarch_py.manifest import MANIFEST_FILE, ProjectManifest
 
-# Each run creates fresh virtual environments, which antivirus Auto-Sandbox
-# heuristics scan one by one; on a Windows machine with AVG that can freeze it.
-# So it runs on CI (which sets CI=true) or when explicitly asked for locally.
-pytestmark = [
-    pytest.mark.scaffold,
-    pytest.mark.skipif(
-        not (os.environ.get("CI") or os.environ.get("MOARCH_PY_SCAFFOLD")),
-        reason="runs on CI; set MOARCH_PY_SCAFFOLD=1 to run it locally",
-    ),
-]
+pytestmark = pytest.mark.scaffold
 
 
 # import-linter ships no `python -m` entry point; this calls the function behind

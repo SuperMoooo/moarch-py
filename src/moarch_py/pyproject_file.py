@@ -142,11 +142,21 @@ def import_linter_toml(package: str) -> str:
 
 def read_project_name(project_root: Path) -> str | None:
     """The `[project] name` of an existing pyproject.toml, or None."""
+    return _read_project_field(project_root, "name")
+
+
+def read_project_version(project_root: Path) -> str | None:
+    """The `[project] version` of an existing pyproject.toml, or None."""
+    return _read_project_field(project_root, "version")
+
+
+def _read_project_field(project_root: Path, field: str) -> str | None:
+    """One `[project]` value of the pyproject.toml in [project_root], or None."""
     path = project_root / "pyproject.toml"
     if not path.exists():
         return None
     document = tomlkit.parse(path.read_text(encoding="utf-8"))
     project = document.get("project")
-    if project is None or "name" not in project:
+    if project is None or field not in project:
         return None
-    return str(project["name"])
+    return str(project[field])

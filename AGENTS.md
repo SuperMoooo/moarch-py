@@ -41,8 +41,7 @@ Behind a TLS-intercepting proxy, uv needs `UV_SYSTEM_CERTS=1`.
 **Run tools as `python -m <tool>`, never the `.venv/Scripts/*.exe` launchers**
 (`uv run python -m pytest`, not `uv run pytest`). On the maintainer's Windows machine, AVG's
 Auto-Sandbox sandboxes every such launcher and can freeze the PC; `python.exe`
-is not flagged. For the same reason the `scaffold` tests (which build fresh
-venvs) are skipped locally unless `MOARCH_PY_SCAFFOLD=1`; CI runs them.
+is not flagged.
 
 ## Architecture
 

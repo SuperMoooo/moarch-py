@@ -9,6 +9,9 @@
   is there (`tests/conftest.py`, `migrations/env.py`), and it now formats the
   Python examples inside Markdown (`.agents/skills/moarch-make-readable`).
   `doctor --fix` restores files the same way.
+- `moarch-py release bump --changelog` no longer writes uv's sync line
+  (`+ demo-api==0.2.0 (from file://...)`) as the version heading. It reads
+  the new version from `pyproject.toml` after uv bumps it.
 
 ## 0.5.0 — 28/11/2026
 

@@ -32,7 +32,7 @@ from moarch_py.options import (
     resolve_needs,
 )
 from moarch_py.presets import PRESETS_BY_SLUG, InitPreset
-from moarch_py.pyproject_file import build_pyproject, read_project_name
+from moarch_py.pyproject_file import build_pyproject, read_project_name, read_project_version
 from moarch_py.refresh import FileCheck, FileStatus, classify, files_to_write
 from moarch_py.scaffold import (
     PYTHON_VERSION,
@@ -934,9 +934,13 @@ def run_release_bump(request: ReleaseBumpRequest) -> None:
     root = request.project_root.resolve()
     if not (root / "pyproject.toml").exists():
         raise UsageError(f"No pyproject.toml in {root}: run this in the project's folder.")
-    output = run(["uv", "version", "--bump", request.part.value, "--short"], cwd=root)
-    # The version is the last line; uv may print what it resolved above it.
-    version = output.splitlines()[-1].strip()
+    run(["uv", "version", "--bump", request.part.value], cwd=root)
+    # Read back from the file rather than uv's output: uv also prints what it
+    # locked and synced (`+ demo-api==0.2.0 (from file://...)`), and `run`
+    # returns that stderr after the version, so no line of it is reliable.
+    version = read_project_version(root)
+    if version is None:
+        raise UsageError(f"uv bumped the version, but {root / 'pyproject.toml'} has none to read.")
     console.print(f"{OK} Version {version} in pyproject.toml")
     if request.changelog:
         changelog_path = root / "CHANGELOG.md"
