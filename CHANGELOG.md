@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.5.2 — 01/12/2026
+
+Four fixes to what generated projects do. Run `moarch-py update` to get the
+new files and the template changes you have not edited.
+
+- **Forwarded addresses are trusted only from your proxy.** The Dockerfile no
+  longer starts uvicorn with `--forwarded-allow-ips "*"`, which let any client
+  write its own address into `X-Forwarded-For` and walk around the rate
+  limit. uvicorn now reads `FORWARDED_ALLOW_IPS` itself and trusts only
+  `127.0.0.1` until you set it to the address of the load balancer or web
+  server in front (`.env.example` and `docs/SECURITY.md` say how). Until you
+  do, every request behind a proxy counts as the proxy's, so all users share
+  one rate-limit budget. Set it before deploying behind a proxy such as a
+  moarch-web app.
+- **Readable operation IDs.** The OpenAPI operation ID is the route
+  function's name (`list_orders`), not `list_orders_api_v1_orders_get`, so a
+  client generated from `openapi.json` gets `listOrders`. A new
+  `tests/test_openapi.py` fails if two functions share a name. Clients you
+  already generated change their function names when you regenerate them.
+- **`init` writes the manifest before `uv add`.** When `uv add` failed, the
+  command stopped with the files written but no `.moarch-py.yaml`, so
+  `doctor` and `update` could not read the project. The manifest is now
+  written first, and again after ruff has formatted the files.
+- **One error shape.** Validation errors (422) and `HTTPException`s, including
+  FastAPI's own 404 for an unknown path and 405 for a wrong method, answer as
+  `{"error": {"code", "message"}}` like every other error: `validation_error`
+  with a `fields` list of `{loc, message}`, and `http_<status>`. Headers such
+  as `WWW-Authenticate` and `Allow` are kept. FastAPI's `{"detail": ...}` is
+  gone from these responses, so a client that read `detail` must read `error`
+  (`tests/test_errors.py` holds the shape).
+
 ## 0.5.1 — 28/11/2026
 
 - `moarch-py update` no longer calls freshly generated files "can be

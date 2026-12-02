@@ -129,6 +129,8 @@ _BASE: tuple[ScaffoldSpec, ...] = (
         "test-request-id", "tests/test_request_id.py", "tests/test_request_id.py.j2", "tests"
     ),
     ScaffoldSpec("test-logging", "tests/test_logging.py", "tests/test_logging.py.j2", "tests"),
+    ScaffoldSpec("test-openapi", "tests/test_openapi.py", "tests/test_openapi.py.j2", "tests"),
+    ScaffoldSpec("test-errors", "tests/test_errors.py", "tests/test_errors.py.j2", "tests"),
     # ── migrations ────────────────────────────────────────────────────────
     ScaffoldSpec(
         "alembic-ini", "alembic.ini", "migrations/alembic.ini.j2", "migrations", _migrations

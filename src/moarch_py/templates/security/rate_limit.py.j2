@@ -56,8 +56,8 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         rule = self.rule_for(request.url.path)
         if rule is None:
             return await call_next(request)
-        # uvicorn's --proxy-headers (the Dockerfile) makes this the real client
-        # behind a load balancer, not the balancer itself.
+        # Behind a load balancer this is the real client, not the balancer, when
+        # uvicorn trusts the balancer (FORWARDED_ALLOW_IPS) to say who called.
         client = request.client.host if request.client else "unknown"
         window = int(time.time() // WINDOW_SECONDS)
         redis: Redis = request.app.state.redis

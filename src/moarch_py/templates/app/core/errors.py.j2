@@ -1,12 +1,21 @@
-"""The errors services raise, and the one handler that turns them into HTTP responses.
+"""The errors services raise, and the handlers that turn every failure into one JSON shape.
 
 Services never import FastAPI. They raise an `AppError` that names what went
 wrong in the product's terms; `register_error_handlers` maps it to a status
-code and a JSON body with the same shape for every error.
+code and a JSON body. Errors FastAPI raises itself (an unknown path, a wrong
+method, input that fails validation, an `HTTPException`) answer in that same
+shape, so a client reads one: `{"error": {"code": "...", "message": "..."}}`.
 """
 
+from http import HTTPStatus
+
 from fastapi import FastAPI, Request, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+# Starlette renamed its constant for 422 between releases; the number is what HTTP says.
+_UNPROCESSABLE_CONTENT = 422
 
 
 class AppError(Exception):
@@ -51,6 +60,43 @@ async def _app_error_handler(_: Request, error: Exception) -> JSONResponse:
     )
 
 
+def _http_status_phrase(status_code: int) -> str:
+    """`Not Found` for 404; a plain word for a code HTTP does not name."""
+    try:
+        return HTTPStatus(status_code).phrase
+    except ValueError:
+        return "Error"
+
+
+async def _http_exception_handler(_: Request, error: Exception) -> JSONResponse:
+    # Registered for Starlette's HTTPException, which FastAPI's subclasses, so
+    # this also answers the 404 and 405 FastAPI raises for unknown paths and methods.
+    assert isinstance(error, StarletteHTTPException)
+    message = error.detail if isinstance(error.detail, str) else _http_status_phrase(error.status_code)
+    return JSONResponse(
+        status_code=error.status_code,
+        content={"error": {"code": f"http_{error.status_code}", "message": message}},
+        # Kept: `WWW-Authenticate` on a 401, `Allow` on a 405.
+        headers=error.headers,
+    )
+
+
+async def _validation_error_handler(_: Request, error: Exception) -> JSONResponse:
+    assert isinstance(error, RequestValidationError)
+    # Only `loc` and `msg`: the rest of pydantic's report can hold the input
+    # itself, which may be a password.
+    fields = [
+        {"loc": list(problem["loc"]), "message": problem["msg"]} for problem in error.errors()
+    ]
+    message = fields[0]["message"] if fields else "The request is not valid."
+    return JSONResponse(
+        status_code=_UNPROCESSABLE_CONTENT,
+        content={"error": {"code": "validation_error", "message": message, "fields": fields}},
+    )
+
+
 def register_error_handlers(app: FastAPI) -> None:
-    """Makes every `AppError` raised anywhere answer as `{"error": {code, message}}`."""
+    """Makes every failure answer as `{"error": {code, message}}`, whoever raised it."""
     app.add_exception_handler(AppError, _app_error_handler)
+    app.add_exception_handler(StarletteHTTPException, _http_exception_handler)
+    app.add_exception_handler(RequestValidationError, _validation_error_handler)

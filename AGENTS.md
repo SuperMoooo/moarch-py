@@ -157,6 +157,14 @@ maintainer can tag any commit and publish it:
 The tag `v<version>` must name a commit whose `pyproject.toml` says that
 version: `release.yml` refuses to publish otherwise.
 
+## Release conventions
+
+- Commits: Conventional Commits 1.0, lower-case types, the command or module
+  as scope (`fix(init): …`).
+- Branches: `feat/<slug>`, `fix/<slug>`.
+- Version and changelog: as in
+  [Every change bumps the version](#every-change-bumps-the-version).
+
 ## After every change, tell the user
 
 1. **What changed:** the files, and what each change does.

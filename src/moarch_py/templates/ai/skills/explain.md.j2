@@ -19,7 +19,7 @@ Where things start in this project:
 | The app starts | `src/{{ name.package }}/main.py` → `create_app()` | reads `Settings`, configures logging, builds the engine and session factory, mounts `api/health.py` and `api/v1/router.py` |
 | A request arrives | the module's `router.py` | FastAPI validates the body into a schema → `dependencies.py` builds the service on a session → `service.py` applies the rules → `repository.py` queries → the service commits → the router returns a `Read` schema |
 | One module uses another | a function in the other module's `public.py` | it reads through that module's repository on the caller's session and returns a schema; `uv run lint-imports` checks no import goes past `public.py` |
-| Something fails | a service raises an `AppError` | `core/errors.py`'s handler turns it into `{"error": {...}}` with its status code; a schema mismatch is a 422 from FastAPI itself |
+| Something fails | a service raises an `AppError` | `core/errors.py`'s handler turns it into `{"error": {...}}` with its status code; a schema mismatch and any `HTTPException` answer in the same shape (`validation_error` with a `fields` list, `http_<status>`) |
 {% if options.migrations %}
 | The schema changes | a model in `modules/<name>/models.py` | `alembic revision --autogenerate` compares `Base.metadata` (via `db/models.py`) with the database → a file in `migrations/versions/` → `alembic upgrade head` runs it |
 {% endif %}

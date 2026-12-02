@@ -178,16 +178,24 @@ def run_init(request: InitRequest) -> None:
     plan.write(force=request.force)
     console.print(f"{OK} Wrote {len(plan.files)} files in {root}")
 
+    # Before `uv add`, which can fail and stop the command: the files are
+    # written, so the project must already be one `doctor` and `update` can read.
+    _record_written_files(root, manifest)
     if request.install:
         _install(root, dependencies.runtime, dependencies.development)
     _init_git(root)
 
-    # Hash what is on disk *after* formatting, so `moarch-py update` does not
-    # mistake ruff's reflow for a user's edit.
+    # Again after ruff has reflowed the files, so `moarch-py update` does not
+    # mistake that reflow for a user's edit.
+    _record_written_files(root, manifest)
+    _print_next_steps(root, options, installed=request.install, named=request.name is not None)
+
+
+def _record_written_files(root: Path, manifest: ProjectManifest) -> None:
+    """Writes the manifest with the hash of each generated file as it is on disk now."""
     on_disk = {path: (root / path).read_text(encoding="utf-8") for path in manifest.files}
     manifest.record(on_disk)
     (root / MANIFEST_FILE).write_text(manifest.render(), encoding="utf-8", newline="\n")
-    _print_next_steps(root, options, installed=request.install, named=request.name is not None)
 
 
 def _install(root: Path, runtime: list[str], development: list[str]) -> None:

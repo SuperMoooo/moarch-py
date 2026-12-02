@@ -1,0 +1,53 @@
+"""Errors: every failed request answers as {"error": {"code", "message"}}."""
+
+from fastapi import FastAPI, HTTPException
+from httpx import AsyncClient
+
+
+async def test_an_unknown_path_answers_in_the_error_shape(client: AsyncClient) -> None:
+    response = await client.get("/no-such-path")
+
+    assert response.status_code == 404
+    assert response.json() == {"error": {"code": "http_404", "message": "Not Found"}}
+
+
+async def test_a_wrong_method_answers_in_the_error_shape_and_keeps_its_headers(
+    client: AsyncClient,
+) -> None:
+    response = await client.post("/health")
+
+    assert response.status_code == 405
+    assert response.json()["error"]["code"] == "http_405"
+    assert "GET" in response.headers["allow"]
+
+
+async def test_an_http_exception_keeps_its_message_and_its_headers(
+    app: FastAPI, client: AsyncClient
+) -> None:
+    @app.get("/_sign-in-first")
+    async def sign_in_first() -> None:
+        raise HTTPException(
+            status_code=401, detail="Sign in first", headers={"WWW-Authenticate": "Bearer"}
+        )
+
+    response = await client.get("/_sign-in-first")
+
+    assert response.status_code == 401
+    assert response.json() == {"error": {"code": "http_401", "message": "Sign in first"}}
+    assert response.headers["www-authenticate"] == "Bearer"
+
+
+async def test_invalid_input_answers_with_the_first_problem_and_every_field(
+    app: FastAPI, client: AsyncClient
+) -> None:
+    @app.get("/_items/{item_id}")
+    async def read_item(item_id: int) -> dict[str, int]:
+        return {"item_id": item_id}
+
+    response = await client.get("/_items/abc")
+
+    assert response.status_code == 422
+    assert "detail" not in response.json()
+    error = response.json()["error"]
+    assert error["code"] == "validation_error"
+    assert error["fields"] == [{"loc": ["path", "item_id"], "message": error["message"]}]

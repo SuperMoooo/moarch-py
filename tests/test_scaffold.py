@@ -101,6 +101,62 @@ def test_the_dockerfile_targets_the_project_python_and_uv(tmp_path: Path) -> Non
     assert "USER app" in dockerfile
 
 
+def test_the_dockerfile_trusts_no_address_for_forwarded_headers_by_default(tmp_path: Path) -> None:
+    dockerfile = _plan(tmp_path)["Dockerfile"]
+    command = dockerfile[dockerfile.index("CMD [") :]
+
+    # uvicorn reads FORWARDED_ALLOW_IPS itself and trusts only 127.0.0.1 without it;
+    # a hard-coded "*" would let any client write its own address into the rate limit.
+    assert '"*"' not in command
+    assert "--forwarded-allow-ips" not in command
+    assert "FORWARDED_ALLOW_IPS" in dockerfile
+
+
+def test_env_example_says_how_to_trust_the_proxy_in_front(tmp_path: Path) -> None:
+    example = _plan(tmp_path)[".env.example"]
+
+    assert "# FORWARDED_ALLOW_IPS=" in example
+
+
+def test_the_security_guide_says_to_name_the_proxy_before_going_live(tmp_path: Path) -> None:
+    guide = _plan(tmp_path, rate_limit=True)["docs/SECURITY.md"]
+
+    assert "FORWARDED_ALLOW_IPS" in guide
+    assert "--proxy-headers" not in guide
+
+
+def test_the_app_names_each_operation_after_its_function(tmp_path: Path) -> None:
+    files = _plan(tmp_path)
+
+    assert "generate_unique_id_function=operation_id" in files["src/shop_api/main.py"]
+    assert "def operation_id(route: APIRoute) -> str:" in files["src/shop_api/main.py"]
+
+
+def test_the_project_tests_that_operation_ids_are_names_and_unique(tmp_path: Path) -> None:
+    test = _plan(tmp_path)["tests/test_openapi.py"]
+
+    assert "operation_id.isidentifier()" in test
+    assert "len(operation_ids) == len(set(operation_ids))" in test
+
+
+def test_every_error_answers_in_the_one_error_shape(tmp_path: Path) -> None:
+    files = _plan(tmp_path)
+    errors = files["src/shop_api/core/errors.py"]
+
+    assert "app.add_exception_handler(RequestValidationError" in errors
+    assert "app.add_exception_handler(StarletteHTTPException" in errors
+    assert '"validation_error"' in errors
+    assert 'f"http_{error.status_code}"' in errors
+
+
+def test_the_project_tests_the_error_shape_of_http_and_validation_errors(tmp_path: Path) -> None:
+    test = _plan(tmp_path)["tests/test_errors.py"]
+
+    assert '"validation_error"' in test
+    assert '"http_404"' in test
+    assert 'assert "detail" not in' in test
+
+
 def test_sqlite_projects_get_no_database_service(tmp_path: Path) -> None:
     compose = yaml.safe_load(_plan(tmp_path, database=Database.SQLITE)["docker-compose.yml"])
 

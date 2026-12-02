@@ -29,8 +29,8 @@ async def register(credentials: Credentials, service: AuthServiceDep) -> TokenPa
 @router.post("/login")
 async def login(credentials: Credentials, request: Request, service: AuthServiceDep) -> TokenPair:
     """Signs in with email and password; 401 for either being wrong."""
-    # The real caller behind a load balancer: the Dockerfile runs uvicorn with
-    # --proxy-headers, which takes it from X-Forwarded-For.
+    # The real caller behind a load balancer: uvicorn takes it from X-Forwarded-For
+    # when the request comes from an address in FORWARDED_ALLOW_IPS.
     client = request.client.host if request.client else "unknown"
     return await service.login(credentials, client)
 
