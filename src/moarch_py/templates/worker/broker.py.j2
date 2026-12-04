@@ -1,10 +1,3 @@
-"""The task broker ({{ options.broker.label }}): how the API hands tasks to the worker.
-
-The worker runs as its own process (docker-compose's `worker` service):
-
-    taskiq worker {{ name.package }}.worker.broker:broker {{ name.package }}.worker.tasks
-"""
-
 from taskiq import (
     AsyncBroker,
     InMemoryBroker,
@@ -26,7 +19,6 @@ from {{ name.package }}.core.request_id import current_request_id, new_request_i
 
 # moarch:broker-imports
 
-# The message label the request ID travels in, beside the task's arguments.
 _REQUEST_ID_LABEL = "request_id"
 
 
@@ -41,12 +33,7 @@ class CarryRequestId(TaskiqMiddleware):
         return message
 
     def pre_execute(self, message: TaskiqMessage) -> TaskiqMessage:
-        """In the worker: the task's log lines carry the request's ID.
-
-        A scheduled task was sent by no request, so it gets an ID of its own,
-        which still groups its lines. The worker runs each message in its own
-        asyncio task, so the ID set here ends with the task.
-        """
+        """In the worker: the task's log lines carry the request's ID."""
         sent = message.labels.get(_REQUEST_ID_LABEL)
         set_request_id(str(sent) if sent else new_request_id())
         return message
@@ -63,8 +50,7 @@ def build_broker(settings: Settings) -> AsyncBroker:
 {% endif %}
 
 
-# At module level, because `@broker.task` registers each task as its module
-# is imported. The tests set ENVIRONMENT=test before that (conftest.py).
+# At module level: `@broker.task` registers each task as its module is imported.
 broker = build_broker(get_settings())
 broker.add_middlewares(CarryRequestId())
 # moarch:broker-middlewares
@@ -81,19 +67,16 @@ async def set_up_worker(_: TaskiqState) -> None:
 async def broker_status() -> str:
     """Returns "ok" when the API can hand tasks to the broker, "unreachable" when it cannot."""
 {% if options.broker.value == "rabbitmq" %}
-    # The in-memory broker of the tests has no connection to lose.
     if not isinstance(broker, AioPikaBroker):
         return "ok"
-    # Opened at startup; a robust connection reconnects by itself, and is
-    # closed only while it cannot.
+    # A robust connection reconnects by itself, and is closed only while it cannot.
     connection = broker.write_conn
     return "ok" if connection is not None and not connection.is_closed else "unreachable"
 {% else %}
-    # The in-memory broker of the tests has no connection to lose.
     if not isinstance(broker, ListQueueBroker):
         return "ok"
     try:
-        # The broker's own pool, which this does not close when it is done.
+        # The broker's own pool, which this does not close.
         async with Redis(connection_pool=broker.connection_pool) as redis:
             await redis.ping()
     except Exception:

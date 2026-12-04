@@ -1,5 +1,3 @@
-"""`POST /auth/google`: sign in with the ID token Google Sign-In gave the app."""
-
 from functools import cache
 from typing import Annotated
 
@@ -20,7 +18,6 @@ GOOGLE_KEYS_URL = "https://www.googleapis.com/oauth2/v3/certs"
 
 @cache
 def _google_verifier(client_ids: tuple[str, ...]) -> IdTokenVerifier:
-    # One per set of client IDs, so its key cache lasts as long as the process.
     return IdTokenVerifier(
         provider="Google", issuers=GOOGLE_ISSUERS, keys_url=GOOGLE_KEYS_URL, audiences=client_ids
     )

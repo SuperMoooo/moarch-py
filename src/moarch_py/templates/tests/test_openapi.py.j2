@@ -1,10 +1,7 @@
-"""OpenAPI: each operation is named after its function, once, so generated clients read well."""
-
 from fastapi import FastAPI
 
 
 def _operations(app: FastAPI) -> list[tuple[str, str]]:
-    """Every (HTTP method, operation ID) pair the OpenAPI document lists."""
     paths = app.openapi()["paths"]
     return [
         (method, operation["operationId"])
@@ -15,7 +12,6 @@ def _operations(app: FastAPI) -> list[tuple[str, str]]:
 
 async def test_an_operation_id_is_a_function_name_not_a_path(app: FastAPI) -> None:
     for method, operation_id in _operations(app):
-        # FastAPI's own IDs end in the method (`list_orders_api_v1_orders_get`).
         assert operation_id.isidentifier(), operation_id
         assert not operation_id.endswith(f"_{method}"), operation_id
 

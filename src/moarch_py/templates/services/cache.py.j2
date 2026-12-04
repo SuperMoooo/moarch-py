@@ -1,10 +1,3 @@
-"""A cache in Redis, for answers that are slow to build and fine to serve a little old.
-
-Values are Pydantic models stored as JSON, so what comes back is checked:
-a cached value from before a schema change fails validation instead of
-passing bad data on. Give each key a time to live; when in doubt, short.
-"""
-
 from typing import Annotated
 
 from fastapi import Depends
@@ -13,7 +6,6 @@ from redis.asyncio import Redis
 
 from {{ name.package }}.core.redis import RedisDep
 
-# Kept apart from anything else the app's Redis holds.
 _PREFIX = "cache:"
 
 

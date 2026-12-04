@@ -1,5 +1,3 @@
-"""Server-sent events: the stream's text, and who may open one."""
-
 import fakeredis
 import pytest
 from httpx import AsyncClient
@@ -11,7 +9,6 @@ from {{ name.package }}.realtime.events import format_event, stream
 
 
 class _ConnectedRequest:
-    """Stands in for a request whose client never disconnects."""
 
     async def is_disconnected(self) -> bool:
         return False

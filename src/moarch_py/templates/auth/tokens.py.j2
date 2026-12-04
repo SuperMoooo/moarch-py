@@ -1,18 +1,12 @@
-"""Access tokens: short-lived JWTs that say which user is calling."""
-
 from datetime import UTC, datetime, timedelta
 
 import jwt
 
 from {{ name.package }}.core.config import Settings
 
-# HS256, one shared secret: this app both signs and checks its own tokens.
-# Asymmetric keys (RS256) only pay off when other services verify them.
 _ALGORITHM = "HS256"
 
-# Written into every access token, so a token of another kind (an email code,
-# a future "download link" token) signed with the same secret is never taken
-# for one.
+# So another kind of token signed with the same secret is never taken for an access token.
 _ACCESS = "access"
 
 

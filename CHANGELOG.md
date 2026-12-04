@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.5.3 — 04/12/2026
+
+Generated projects carry almost no comments. Run `moarch-py update` to
+refresh the files you have not edited; nothing they do has changed.
+
+- **Comments cut to the facts the code cannot say.** Module docstrings,
+  comments that repeated the code and design notes are gone; what is left is
+  one line each, for a platform or library quirk, a workaround, or an anchor
+  such as `# moarch:routers`. Docstrings on public classes and functions are
+  one line; private functions have none.
+- **The agent guide teaches the same rule.** `AGENTS.md` ("Comments near
+  zero") and the `make-readable` skill now tell agents to delete a comment
+  that restates the code, turn one that explains it into a name, move a
+  design note to `docs/`, and keep only the one-line facts above.
+
 ## 0.5.2 — 01/12/2026
 
 Four fixes to what generated projects do. Run `moarch-py update` to get the

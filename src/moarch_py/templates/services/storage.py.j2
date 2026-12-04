@@ -1,10 +1,3 @@
-"""File storage: on the local disk, or in any S3-compatible bucket (AWS, R2, MinIO).
-
-One interface for both, through obstore, so the code that saves an upload
-does not change between your machine and production; `STORAGE_BACKEND`
-picks. Paths are keys like `avatars/7.png`, never paths on the server.
-"""
-
 from pathlib import Path
 from typing import Annotated
 
@@ -46,7 +39,7 @@ def build_file_storage(settings: Settings) -> FileStorage:
                 region=settings.s3_region,
                 access_key_id=settings.s3_access_key_id,
                 secret_access_key=settings.s3_secret_access_key,
-                # MinIO locally speaks plain HTTP; real buckets are HTTPS.
+                # MinIO locally speaks plain HTTP.
                 client_options={"allow_http": bool(endpoint and endpoint.startswith("http://"))},
             )
         )

@@ -1,9 +1,3 @@
-"""The /auth endpoints: register, sign in and out, the signed-in user, their devices.
-
-Paths and bodies match the Flutter moarch's REST auth client, so a moarch
-app signs in against this API as generated.
-"""
-
 from fastapi import APIRouter, Request, status
 
 from {{ name.package }}.modules.users.dependencies import AuthServiceDep, SignedInUserDep
@@ -29,8 +23,7 @@ async def register(credentials: Credentials, service: AuthServiceDep) -> TokenPa
 @router.post("/login")
 async def login(credentials: Credentials, request: Request, service: AuthServiceDep) -> TokenPair:
     """Signs in with email and password; 401 for either being wrong."""
-    # The real caller behind a load balancer: uvicorn takes it from X-Forwarded-For
-    # when the request comes from an address in FORWARDED_ALLOW_IPS.
+    # uvicorn takes this from X-Forwarded-For when the caller is in FORWARDED_ALLOW_IPS.
     client = request.client.host if request.client else "unknown"
     return await service.login(credentials, client)
 

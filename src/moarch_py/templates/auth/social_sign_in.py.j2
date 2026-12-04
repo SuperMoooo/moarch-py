@@ -1,10 +1,3 @@
-"""Google and Apple sign-in: check the provider's ID token, then find, link or create the user.
-
-The app signs in natively (Google Sign-In, Sign in with Apple) and sends the
-ID token it got; nothing here redirects a browser. The provider's signature
-proves the token is real; its audience proves it was issued to *your* app.
-"""
-
 import asyncio
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -56,12 +49,11 @@ class IdTokenVerifier:
         self.provider = provider
         self.issuers = issuers
         self.audiences = audiences
-        # Caches the keys: only the first sign-in, and a key rotation, fetch them.
         self._keys = jwt.PyJWKClient(keys_url, cache_keys=True)
 
     async def signing_key(self, token: str) -> jwt.PyJWK:
         """The provider's key that signed [token]. Tests override this with their own key."""
-        # PyJWKClient fetches over blocking HTTP: run it off the event loop.
+        # PyJWKClient fetches over blocking HTTP.
         return await asyncio.to_thread(self._keys.get_signing_key_from_jwt, token)
 
     async def verify(self, token: str) -> dict[str, object]:
@@ -114,7 +106,6 @@ class SocialSignIn:
         if identity is not None:
             user = await self.users.get_by_id(identity.user_id)
             if user is None:
-                # Cannot happen: an identity is deleted with its user (CASCADE).
                 raise InvalidIdTokenError("This account no longer exists.")
         else:
             user = await self._user_for_new_identity(account)
@@ -128,7 +119,6 @@ class SocialSignIn:
         return tokens
 
     async def _user_for_new_identity(self, account: ProviderAccount) -> User:
-        """The account with the same verified email, or a new one."""
         if account.email is None:
             raise InvalidIdTokenError(f"{account.provider} did not share an email address.")
         email = account.email.lower()
@@ -143,8 +133,7 @@ class SocialSignIn:
                 )
             )
         if not account.email_verified:
-            # Linking on an unverified email would let anyone who opens a
-            # provider account with your address sign in as you.
+            # Linking on an unverified email would let anyone using your address sign in as you.
             raise ConflictError("An account with this email exists. Sign in with its password.")
         if existing.email_verified_at is None:
             existing.email_verified_at = now

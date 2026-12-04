@@ -120,8 +120,10 @@ is not flagged.
 - A literal `{` next to a Jinja expression (an f-string, a path parameter) is
   written `{% raw %}{{% endraw %}`.
 - Generated code follows the rules it teaches (`templates/ai/AGENTS.md.j2`):
-  names in the product's words, one job per function, comments that say why,
-  a docstring on every public class and function.
+  names in the product's words, one job per function, comments near zero (one
+  line, only for an outside bug's workaround, a platform or library quirk, a
+  regex's format, or a `# moarch:` anchor; a design explanation goes in the
+  generated `docs/`), a one-line docstring on every public class and function.
 
 ## Code you can read
 

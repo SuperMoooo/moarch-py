@@ -1,5 +1,3 @@
-"""`POST /auth/apple` with identity tokens signed by a test key in place of Apple's."""
-
 import time
 from collections.abc import Iterator
 
@@ -43,7 +41,6 @@ def _identity_token(**claims: object) -> str:
         "aud": BUNDLE_ID,
         "sub": "001234.apple-user",
         "email": "fay@privaterelay.appleid.com",
-        # Apple sends this as a string.
         "email_verified": "true",
         "iat": now,
         "exp": now + 600,

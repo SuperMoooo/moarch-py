@@ -50,7 +50,7 @@ PROJECT_SKILLS: tuple[tuple[str, str], ...] = (
         "make-readable",
         "Make code in this moarch-py FastAPI project easier to read without changing what "
         "it does: names that say what a variable, function or class is, functions that "
-        "do one thing, and comments that explain why wherever the logic is not obvious. "
+        "do one thing, and comments cut to the few facts the code cannot carry. "
         "Use when asked to clean up, clarify, rename, document or comment code, or when "
         "code is hard to follow.",
     ),

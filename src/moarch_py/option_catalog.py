@@ -656,8 +656,7 @@ def _redis_inserts() -> tuple[AnchorInsert, ...]:
             _CONFIG,
             "settings",
             _REDIS,
-            text="# One Redis for the cache, rate limits, realtime fan-out (docs/adr/0005).\n"
-            'redis_url: str = "redis://localhost:6379/0"',
+            text='redis_url: str = "redis://localhost:6379/0"',
         ),
         _insert(
             "redis-env",
@@ -693,8 +692,7 @@ def _redis_inserts() -> tuple[AnchorInsert, ...]:
             _MAIN,
             "app-state",
             _REDIS,
-            text="# One connection pool per process, shared by every request.\n"
-            "app.state.redis = create_redis(settings)",
+            text="app.state.redis = create_redis(settings)",
         ),
         _insert(
             "redis-shutdown",
@@ -709,8 +707,7 @@ def _redis_inserts() -> tuple[AnchorInsert, ...]:
             _CONFTEST,
             "test-app",
             _REDIS,
-            text="# A Redis in memory, empty for every test: no server needed.\n"
-            "test_app.state.redis = fakeredis.FakeAsyncRedis(server=fakeredis.FakeServer())",
+            text="test_app.state.redis = fakeredis.FakeAsyncRedis(server=fakeredis.FakeServer())",
         ),
     )
 
@@ -852,8 +849,7 @@ def _auth_inserts() -> tuple[AnchorInsert, ...]:
             _CONFIG,
             "settings",
             _REFRESH,
-            text="# A refresh token is single-use; this is how long an unused one stays valid.\n"
-            "refresh_token_days: int = 30",
+            text="refresh_token_days: int = 30",
         ),
         _insert("refresh-env", _ENV, "env", _REFRESH, text="REFRESH_TOKEN_DAYS=30"),
         _insert(
@@ -932,8 +928,7 @@ def _auth_inserts() -> tuple[AnchorInsert, ...]:
             _CONFIG,
             "settings",
             _GOOGLE,
-            text="# Every OAuth client ID your apps sign in with (iOS, Android, web): the\n"
-            "# audiences a Google ID token may be issued for.\n"
+            text="# Every OAuth client ID your apps sign in with (iOS, Android, web).\n"
             "google_client_ids: list[str] = []",
         ),
         _insert(
@@ -969,8 +964,7 @@ def _auth_inserts() -> tuple[AnchorInsert, ...]:
             _CONFIG,
             "settings",
             _APPLE,
-            text="# Your app's bundle ID (and Services ID for the web): the audiences an\n"
-            "# Apple identity token may be issued for.\n"
+            text="# Your app's bundle ID, and its Services ID for the web.\n"
             "apple_client_ids: list[str] = []",
         ),
         _insert(
@@ -1126,9 +1120,7 @@ def _auth_inserts() -> tuple[AnchorInsert, ...]:
             _CONFIG,
             "settings",
             _LOCKOUT,
-            text="# Wrong passwords in a row from one client (IP) that lock it out for a while,\n"
-            "# and wrong passwords from all clients within a window that lock the account.\n"
-            "lockout_max_failures: int = 5\n"
+            text="lockout_max_failures: int = 5\n"
             "lockout_minutes: int = 15\n"
             "lockout_account_max_failures: int = 50\n"
             "lockout_account_window_minutes: int = 60",
@@ -1185,8 +1177,7 @@ def _auth_inserts() -> tuple[AnchorInsert, ...]:
             _CONFIG,
             "settings",
             _GOOGLE_API,
-            text="# The Google service account's JSON key file, for FCM and Google Play's APIs;\n"
-            "# and the Android app's package name, which Play Integrity and Play billing check.\n"
+            text="# For FCM and Google Play's APIs; Play checks the package name.\n"
             'google_service_account_file: str = ""\n'
             'android_package_name: str = ""',
         ),
@@ -1232,9 +1223,7 @@ def _security_inserts() -> tuple[AnchorInsert, ...]:
             _CONFIG,
             "settings",
             _RATE_LIMIT,
-            text="# Requests per minute from one client: sign-in paths, and everything else.\n"
-            "rate_limit_auth_per_minute: int = 10\n"
-            "rate_limit_default_per_minute: int = 120",
+            text="rate_limit_auth_per_minute: int = 10\nrate_limit_default_per_minute: int = 120",
         ),
         _insert(
             "rate-limit-env",
@@ -1359,8 +1348,7 @@ def _security_inserts() -> tuple[AnchorInsert, ...]:
             _CONFIG,
             "settings",
             _INTEGRITY,
-            text="# How long the app has to turn an integrity challenge into a verdict.\n"
-            "integrity_challenge_minutes: int = 5",
+            text="integrity_challenge_minutes: int = 5",
         ),
         _insert("integrity-env", _ENV, "env", _INTEGRITY, text="INTEGRITY_CHALLENGE_MINUTES=5"),
         _insert(
@@ -1424,8 +1412,7 @@ def _worker_inserts() -> tuple[AnchorInsert, ...]:
             _MAIN,
             "startup",
             _WORKER,
-            text="# The API only sends tasks; it connects to the broker once, at startup.\n"
-            "await broker.startup()",
+            text="await broker.startup()",
         ),
         _insert("worker-shutdown", _MAIN, "shutdown", _WORKER, text="await broker.shutdown()"),
         _insert(
@@ -1628,8 +1615,7 @@ def _services_inserts() -> tuple[AnchorInsert, ...]:
             _CONFTEST,
             "test-app",
             _EMAIL,
-            text="# Emails land in a list the test can read, never in an inbox.\n"
-            "test_app.state.email_sender = OutboxEmailSender()",
+            text="test_app.state.email_sender = OutboxEmailSender()",
         ),
         _insert(
             "email-fixtures",
@@ -1781,7 +1767,7 @@ def _observability_inserts() -> tuple[AnchorInsert, ...]:
             _CONFIG,
             "settings",
             _TRACING,
-            text="# Where traces go (an OpenTelemetry collector); empty sends none.\n"
+            text="# An OpenTelemetry collector; empty sends no traces.\n"
             'otel_exporter_endpoint: str = ""',
         ),
         _insert(
@@ -1819,7 +1805,7 @@ def _observability_inserts() -> tuple[AnchorInsert, ...]:
             _CONFIG,
             "settings",
             _SENTRY,
-            text="# Your Sentry project's DSN; empty reports nothing.\n"
+            text="# Empty reports nothing.\n"
             'sentry_dsn: str = ""\n'
             "# Share of requests traced in Sentry: 0.0 to 1.0.\n"
             "sentry_traces_sample_rate: float = 0.1",
@@ -1887,8 +1873,7 @@ def _observability_inserts() -> tuple[AnchorInsert, ...]:
             _BROKER,
             "broker-middlewares",
             _TRACES_TASKS,
-            text="# Sends the request's trace with the task and continues it in the worker.\n"
-            "broker.add_middlewares(OpenTelemetryMiddleware())",
+            text="broker.add_middlewares(OpenTelemetryMiddleware())",
         ),
         _insert(
             "traces-tasks-startup",

@@ -1,5 +1,3 @@
-"""Builds the integrity service for each request, with a verifier per platform."""
-
 from functools import cache
 from typing import Annotated
 
@@ -20,7 +18,6 @@ from {{ name.package }}.modules.integrity.verifiers import (
 
 @cache
 def _play_integrity(key_file: str, package_name: str) -> IntegrityVerifier:
-    # One per configuration, so the account's token cache lasts as long as the process.
     if not key_file or not package_name:
         return NotConfiguredVerifier()
     return PlayIntegrityVerifier(GoogleServiceAccount.from_file(key_file), package_name)

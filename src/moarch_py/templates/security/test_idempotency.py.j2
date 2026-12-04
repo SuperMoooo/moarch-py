@@ -1,12 +1,9 @@
-"""Idempotency keys, on a payment endpoint added to the test app."""
-
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from httpx import AsyncClient
 
 
 def _count_payments(app: FastAPI) -> list[int]:
-    """Adds `POST /payments` to [app]; the list grows by one per real run."""
     runs: list[int] = []
 
     @app.post("/payments", status_code=201)

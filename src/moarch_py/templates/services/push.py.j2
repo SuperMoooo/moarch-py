@@ -1,9 +1,3 @@
-"""Push notifications to a user's devices, through Firebase Cloud Messaging (HTTP v1).
-
-Devices register their token at `POST /auth/device-token`. FCM is called as
-the project's Google service account (`core/google_service_account.py`).
-"""
-
 import logging
 from dataclasses import dataclass, field
 from typing import Annotated, Protocol
@@ -90,11 +84,7 @@ class PushNotifier:
         self.sender = sender
 
     async def notify_user(self, user_id: int, notification: PushNotification) -> int:
-        """Sends to each of the user's devices; returns how many took it.
-
-        On its own session, so it can run after the caller has committed, and
-        a dead token is dropped without touching the caller's unit of work.
-        """
+        """Sends to each of the user's devices; returns how many took it."""
         delivered = 0
         async with self.sessions() as session:
             devices = DeviceTokenRepository(session)

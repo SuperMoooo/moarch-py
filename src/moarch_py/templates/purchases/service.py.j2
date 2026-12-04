@@ -1,5 +1,3 @@
-"""The rules for purchases: one verified purchase, one entitlement, for one user."""
-
 import hashlib
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,11 +22,7 @@ class PurchaseService:
         self.verifiers = verifiers
 
     async def verify(self, user_id: int, data: VerifyPurchaseRequest) -> bool:
-        """True when the store confirms the purchase, which then belongs to [user_id].
-
-        A receipt already used by another account is refused: one purchase
-        must never unlock two accounts.
-        """
+        """True when the store confirms the purchase, which then belongs to [user_id]."""
         key = hashlib.sha256(f"{data.source}:{data.receipt}".encode()).hexdigest()
         existing = await self.entitlements.find_by_key(key)
         if existing is not None:

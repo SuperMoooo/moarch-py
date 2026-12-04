@@ -1,5 +1,3 @@
-"""HTTP endpoints for {{ module.plural_title.lower() }}: parse, call the service, return a schema."""
-
 from typing import Annotated
 
 from fastapi import APIRouter, Query, status
@@ -19,7 +17,6 @@ router = APIRouter(prefix="/{{ module.url_path }}", tags=["{{ module.plural_titl
 async def list_{{ module.package }}(
     service: {{ module.model_class }}ServiceDep,
     offset: Annotated[int, Query(ge=0)] = 0,
-    # Capped so one request cannot ask for the whole table.
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> {{ module.model_class }}Page:
     """One page of {{ module.plural_title.lower() }}."""

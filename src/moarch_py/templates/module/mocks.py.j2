@@ -1,12 +1,4 @@
-"""Sample {{ module.plural_title.lower() }} the endpoints serve instead of the database when `MOCK_RESPONSES=true`.
-
-A client (a web or mobile app) can then be built and tested against the real
-URLs and response shapes before any {{ module.singular_snake.replace("_", " ") }} exists, or with no
-database running at all. Nothing is stored: every request answers from the
-same samples, so a client test sees the same data on every run.
-
-When you add a column to the model, give the samples a value for it too.
-"""
+# When you add a column to the model, give the samples a value for it too.
 
 from datetime import UTC, datetime
 
@@ -20,8 +12,7 @@ from {{ name.package }}.modules.{{ module.package }}.schemas import (
 )
 from {{ name.package }}.modules.{{ module.package }}.service import {{ module.model_class }}Service
 
-# A fixed time, so responses never change between runs and a client can
-# compare them with a saved copy.
+# Fixed, so a client can compare responses with a saved copy.
 SAMPLE_TIME = datetime(2026, 1, 1, 9, 0, tzinfo=UTC)
 
 SAMPLE_COUNT = 3
@@ -43,7 +34,6 @@ class {{ module.model_class }}MockService({{ module.model_class }}Service):
     """
 
     def __init__(self) -> None:
-        # No session and no repository: nothing here touches the database.
         pass
 
     async def list_page(self, *, offset: int, limit: int) -> {{ module.model_class }}Page:

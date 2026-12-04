@@ -1,5 +1,3 @@
-"""Who a realtime client is, and which topics it hears. Without auth, everyone is anonymous."""
-
 from collections.abc import Callable
 
 from fastapi import Request, status
@@ -10,9 +8,7 @@ from {{ name.package }}.realtime.broadcaster import EVERYONE, user_topic
 
 # moarch:identity-imports
 
-# Reads which user an access token belongs to (None when it is not valid).
-# None while the project has no auth, and then every client is anonymous;
-# `moarch-py create auth` sets it on the line below.
+# None until `moarch-py create auth` sets it on the line below; every client is then anonymous.
 read_user_id: Callable[[str, Settings], int | None] | None = None
 # moarch:identity
 
@@ -30,11 +26,7 @@ def topics_for(user_id: int | None) -> list[str]:
 
 
 def user_id_from_request(request: Request) -> int | None:
-    """The caller of an HTTP stream, from its `Authorization: Bearer` header.
-
-    None without auth; with auth, RealtimeAuthError (401) for a missing or
-    invalid token.
-    """
+    """The caller of an HTTP stream, from its `Authorization: Bearer` header."""
     reader = read_user_id
     if reader is None:
         return None

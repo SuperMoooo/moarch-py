@@ -1,21 +1,17 @@
 # Local stack: `docker compose up --build`, then http://localhost:8000/docs
 
-# What every process built from this image shares (the API, and a worker or
-# scheduler when the project has them): one place to add a setting.
 x-app: &app
   build: .
   env_file:
     - path: .env
       required: false
-  # A dependency (the broker, Redis) may still be starting; try again rather than stay down.
+  # A dependency (the broker, Redis) may still be starting.
   restart: on-failure
   environment:
-    # One JSON object per line, as a log collector reads them.
     LOG_FORMAT: json
 {% if database.runs_in_container %}
     DATABASE_URL: {{ database.compose_url(name.package) }}
 {% else %}
-    # SQLite lives in a volume, so the data survives `docker compose down`.
     DATABASE_URL: sqlite+aiosqlite:////data/{{ name.package }}.db
 {% endif %}
     # moarch:compose-environment
@@ -30,7 +26,6 @@ services:
     ports:
       - "8000:8000"
 {% if options.migrations %}
-    # Migrate first, then serve: the app never starts against an old schema.
     command: sh -c "alembic upgrade head && uvicorn {{ name.package }}.main:app --host 0.0.0.0 --port 8000"
 {% endif %}
 {% if database.runs_in_container %}

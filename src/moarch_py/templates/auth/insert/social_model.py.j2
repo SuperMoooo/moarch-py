@@ -1,9 +1,5 @@
 class LinkedIdentity(TimestampMixin, Base):
-    """A Google or Apple account attached to a user, known by that provider's own ID for it.
-
-    The provider's ID (`subject`), not the email, is what identifies it: Apple
-    sends the email only the first time, and a Google address can change.
-    """
+    """A Google or Apple account attached to a user, known by that provider's own ID for it."""
 
     __tablename__ = "linked_identities"
     __table_args__ = (UniqueConstraint("provider", "subject"),)

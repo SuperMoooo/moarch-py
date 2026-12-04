@@ -1,5 +1,3 @@
-"""/purchases/verify, with a stand-in for the stores."""
-
 from collections.abc import Iterator
 
 import pytest
@@ -16,7 +14,6 @@ PURCHASE = {"productId": "premium", "source": "google_play", "receipt": "play-to
 
 
 class _Play:
-    """Confirms every receipt in [genuine]."""
 
     def __init__(self) -> None:
         self.genuine = {"play-token-1"}

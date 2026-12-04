@@ -1,9 +1,3 @@
-"""Every background task. The API sends one with `await task.kiq(...)`; the worker runs it.
-
-Arguments travel as JSON through the broker: pass ids and plain values, never
-a model or a session. A task opens its own session (`worker/database.py`).
-"""
-
 import logging
 
 from {{ name.package }}.worker.broker import broker

@@ -1,10 +1,3 @@
-"""The app's one Redis connection pool, shared by the cache, rate limits and realtime.
-
-One pool per process, built in `create_app` and closed on shutdown, rather
-than a connection per request: opening one costs a round trip, and Redis caps
-how many it accepts.
-"""
-
 from typing import Annotated
 
 from fastapi import Depends, Request

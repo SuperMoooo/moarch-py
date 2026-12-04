@@ -1,5 +1,3 @@
-"""Lockout: per account and client, with a ceiling across all clients."""
-
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
@@ -9,7 +7,6 @@ WRONG = {**CREDENTIALS, "password": "not the password"}
 
 
 def _client_from(app: FastAPI, address: str) -> AsyncClient:
-    """A client calling [app] from [address], as another device would."""
     transport = ASGITransport(app=app, client=(address, 50000))
     return AsyncClient(transport=transport, base_url="http://test")
 
@@ -21,10 +18,8 @@ async def test_wrong_passwords_lock_only_the_client_that_sent_them(
     async with _client_from(app, "203.0.113.9") as attacker:
         for _ in range(5):
             await attacker.post(f"{URL}/login", json=WRONG)
-        # Even the right password is refused from there while the lock lasts.
         locked = await attacker.post(f"{URL}/login", json=CREDENTIALS)
 
-    # The account's owner, on their own connection, is not locked out.
     owner = await client.post(f"{URL}/login", json=CREDENTIALS)
 
     assert locked.status_code == 423
@@ -41,7 +36,6 @@ async def test_a_successful_sign_in_starts_the_count_again(client: AsyncClient) 
     for _ in range(3):
         await client.post(f"{URL}/login", json=WRONG)
 
-    # Six wrong passwords, but never five in a row.
     response = await client.post(f"{URL}/login", json=CREDENTIALS)
 
     assert response.status_code == 200
@@ -50,7 +44,6 @@ async def test_a_successful_sign_in_starts_the_count_again(client: AsyncClient) 
 async def test_guessing_from_many_addresses_locks_the_whole_account(
     app: FastAPI, client: AsyncClient
 ) -> None:
-    # The ceiling lowered from 50, so four addresses with one guess each reach it.
     app.state.settings.lockout_account_max_failures = 4
     await client.post(f"{URL}/register", json=CREDENTIALS)
     for number in range(4):

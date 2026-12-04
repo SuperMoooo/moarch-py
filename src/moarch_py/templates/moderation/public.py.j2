@@ -1,9 +1,3 @@
-"""What other modules may use from moderation: who blocked whom.
-
-A module that shows what users publish, or lets them message each other,
-must leave out what a block covers: the app only hides what it is sent.
-"""
-
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from {{ name.package }}.modules.moderation.repository import BlockRepository

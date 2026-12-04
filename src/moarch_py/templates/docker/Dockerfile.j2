@@ -1,15 +1,8 @@
 # syntax=docker/dockerfile:1
-# Two stages: `builder` installs the dependencies with uv; `runtime` copies
-# only the virtual environment and the code, so the image ships no uv, no
-# build tools and no cache.
-
-# ── builder ──────────────────────────────────────────────────────────────
 FROM python:{{ python_version }}-slim AS builder
 
-# The uv that generated the project, so the image resolves like your machine.
 COPY --from=ghcr.io/astral-sh/uv:{{ uv_version }} /uv /uvx /bin/
 
-# Bytecode compiled at build time: the container starts faster.
 # copy mode: the cache is a mount, so hard links into it would dangle.
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
@@ -17,8 +10,6 @@ ENV UV_COMPILE_BYTECODE=1 \
 
 WORKDIR /app
 
-# Dependencies first, from the lock alone: this layer is rebuilt only when
-# pyproject.toml or uv.lock change, not on every code edit.
 RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=uv.lock,target=uv.lock \
     --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
@@ -28,13 +19,10 @@ COPY . /app
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --no-editable
 
-# ── runtime ──────────────────────────────────────────────────────────────
 FROM python:{{ python_version }}-slim AS runtime
 
-# A user without root rights: a compromised process cannot change the image.
 RUN groupadd --system app && useradd --system --gid app --no-create-home app
 {% if not database.runs_in_container %}
-# The SQLite file lives here; docker-compose mounts a volume over it.
 RUN mkdir /data && chown app:app /data
 {% endif %}
 
@@ -54,9 +42,5 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
     CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
 
-# uvicorn trusts X-Forwarded-* (the client's real address, https) only from the
-# addresses in the FORWARDED_ALLOW_IPS environment variable, which it reads
-# itself; it trusts 127.0.0.1 alone when the variable is not set. Set it to the
-# address of the load balancer or web server in front. Never `*`: any client
-# could then write its own address into X-Forwarded-For and escape the rate limit.
+# Set FORWARDED_ALLOW_IPS to the load balancer's address; never `*`: clients would fake theirs.
 CMD ["uvicorn", "{{ name.package }}.main:app", "--host", "0.0.0.0", "--port", "8000"]

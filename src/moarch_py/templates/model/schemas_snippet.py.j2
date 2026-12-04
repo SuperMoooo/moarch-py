@@ -13,7 +13,6 @@ class {{ model.model_class }}Update(BaseModel):
 class {{ model.model_class }}Read(BaseModel):
     """One {{ model.singular_snake.replace("_", " ") }} as the module hands it out."""
 
-    # from_attributes: built straight from the SQLAlchemy object.
     model_config = ConfigDict(from_attributes=True)
 
     id: int

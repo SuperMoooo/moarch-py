@@ -1,11 +1,3 @@
-"""The /events endpoint: a server-sent event stream per client, fed by the broadcaster.
-
-One-way, server to client: lighter than a WebSocket, works through any HTTP
-proxy, and reconnects by itself. With auth the client sends
-`Authorization: Bearer <access token>`; Flutter's HTTP clients can, a
-browser's EventSource cannot (docs/REALTIME.md).
-"""
-
 import json
 from collections.abc import AsyncIterator
 
@@ -34,7 +26,7 @@ async def stream_events(request: Request) -> StreamingResponse:
     return StreamingResponse(
         stream(broadcaster, topics_for(user_id), request),
         media_type="text/event-stream",
-        # Never cached; and nginx would otherwise hold events back to fill a buffer.
+        # nginx would otherwise hold events back to fill a buffer.
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
 

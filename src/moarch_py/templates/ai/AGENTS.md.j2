@@ -133,9 +133,11 @@ each guide is in `docs/`.
   `Utils`.
 - **One job per function**; return early instead of nesting; give a complex
   condition a name.
-- **Comment the why** wherever a reader would stop: a business rule, an order
-  that matters, a workaround, a regex. Never a comment that repeats the code.
-  Public classes and functions get a one-line docstring.
+- **Comments near zero**: names, types, tests and `docs/` carry the meaning.
+  A comment is one line, kept only for a fact they cannot carry that a reader
+  would otherwise break: a workaround for an outside bug (with its link), a
+  platform or library quirk, a regex's format. Public classes and functions
+  get a one-line docstring.
 - Follow `moarch-make-readable` for a cleanup pass.
 
 ## Done when

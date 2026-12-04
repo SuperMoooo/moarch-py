@@ -1,12 +1,3 @@
-"""Request IDs: one per request, on every log line it writes and every task it sends.
-
-A caller (the mobile app, a gateway, another service) may send its own
-`X-Request-ID`, so one ID follows a call across systems; anything that does
-not look like an ID is replaced, so a client cannot write arbitrary text into
-the logs. The response always carries the ID back, which is what a user
-quotes in a bug report.
-"""
-
 import logging
 import re
 import secrets
@@ -22,15 +13,11 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 REQUEST_ID_HEADER = "X-Request-ID"
 
-# Letters, digits, dot, underscore and dash, up to 128: room for a UUID or a
-# prefixed trace ID, and nothing that could forge a log line (no spaces, no newlines).
+# Letters, digits, dot, underscore and dash, up to 128: no spaces or newlines to forge a log line.
 _WELL_FORMED_ID = re.compile(r"[A-Za-z0-9._-]{1,128}")
 
-# Probes and scrapes arrive every few seconds; a line for each would bury real traffic.
 _UNLOGGED_PATH_PREFIXES = ("/health", "/metrics")
 
-# A ContextVar, not a global: every request runs in its own asyncio task, and
-# each task sees only the value set inside it.
 _current_request_id: ContextVar[str | None] = ContextVar("request_id", default=None)
 
 access_logger = logging.getLogger("{{ name.package }}.access")
@@ -57,11 +44,7 @@ def request_id_scope(request_id: str) -> Iterator[None]:
 
 
 def set_request_id(request_id: str) -> None:
-    """Makes [request_id] the current one for the rest of this asyncio task.
-
-    For code that cannot wrap the work in `request_id_scope`, such as a task
-    middleware whose start and end are separate hooks.
-    """
+    """Makes [request_id] the current one for the rest of this asyncio task."""
     _current_request_id.set(request_id)
 
 
@@ -73,11 +56,7 @@ def accept_or_create_request_id(sent: str | None) -> str:
 
 
 class RequestIdMiddleware:
-    """Gives every HTTP request an ID, returns it in `X-Request-ID`, and logs one line for it.
-
-    Added last in `main.py`, so it wraps every other middleware: their log
-    lines carry the ID too, and so does a response they refuse with.
-    """
+    """Gives every HTTP request an ID, returns it in `X-Request-ID`, and logs one line for it."""
 
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
@@ -103,8 +82,7 @@ class RequestIdMiddleware:
             try:
                 await self.app(scope, receive, send_with_request_id)
             finally:
-                # Inside the scope, so the line carries the ID; in `finally`, so
-                # a request that raised is logged too (as the 500 it becomes).
+                # In `finally`, so a request that raised is logged too.
                 log_request(scope, status_code, time.perf_counter() - started)
 
 

@@ -1,5 +1,3 @@
-"""The database calls every repository shares. Repositories are the only layer that queries."""
-
 from collections.abc import Sequence
 
 from sqlalchemy import func, inspect, select
@@ -9,11 +7,7 @@ from {{ name.package }}.db.base import Base
 
 
 class BaseRepository[ModelT: Base]:
-    """Reads and writes one model's table. A module's repository subclasses it.
-
-    Writes `flush` (send the SQL, get generated ids) but never `commit`: the
-    service decides when a unit of work is complete.
-    """
+    """Reads and writes one model's table. A module's repository subclasses it."""
 
     model: type[ModelT]
 

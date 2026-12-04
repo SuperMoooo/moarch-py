@@ -1,15 +1,12 @@
-# Alembic configuration. The database URL is not here: migrations/env.py reads
-# it from the app's Settings, so migrations and the app always hit the same DB.
+# The database URL is read from Settings in migrations/env.py.
 
 [alembic]
 script_location = %(here)s/migrations
 prepend_sys_path = .
-# Revision files named by date first, so `ls migrations/versions` reads in order.
 file_template = %%(year)d_%%(month).2d_%%(day).2d_%%(hour).2d%%(minute).2d-%%(rev)s_%%(slug)s
 path_separator = os
 
 [post_write_hooks]
-# Lints then formats each new revision file, so it passes CI's ruff checks.
 hooks = ruff_check, ruff_format
 # `module` runs `python -m ruff` from the project's venv, the same on every OS.
 ruff_check.type = module

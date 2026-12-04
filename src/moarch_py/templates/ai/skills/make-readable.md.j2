@@ -72,25 +72,31 @@ its module. Single letters only for a short loop index or a tiny lambda.
 
 ## 3. Comments and docstrings
 
-Code says **what** happens. A comment says **why**, or what the code cannot
-show. Add one wherever a reader would stop and wonder:
+Aim for almost none: a comment is a claim nothing checks, and it drifts while
+the code moves on. Take each comment you touch through the first move that
+fits:
 
-| Comment here | Example |
+1. **Restates the code or narrates history** (`# loop over orders`,
+   `# now uses the cache`) → delete it.
+2. **Explains what the code does** → make the code say it (a name, a
+   function, a constant), then delete it. A business rule becomes a named
+   function plus a test: `can_refund(order)`, not `# refunds within 30 days`.
+3. **Explains a design** → move it to `docs/` if the docs lack it, then
+   delete it.
+4. **Vouches for the code** (`best approach`, `do not change`) → delete it;
+   when a real constraint stands behind it, write the test that fails when it
+   breaks.
+5. **Keep** one line only for what a reader would otherwise break:
+
+| Kept | Example |
 |---|---|
-| A business rule | `# Refunds only within 30 days: the payment provider's limit.` |
-| An order that matters | `# Commit before sending the email: a failed email must not undo the order.` |
-| Async and timing | `# flush, not commit: the id is needed now, the transaction ends in the service.` |
-| A workaround | `# The provider sends "null" as a string (ticket #123).` |
-| A database quirk | `# SQLite ignores the length of String(200); Postgres enforces it.` |
-| A regex, a formula | `# Matches PT postcodes: 4 digits, dash, 3 digits.` |
-| A non-obvious choice | `# A set, so a retried webhook cannot apply the same event twice.` |
+| A workaround for an outside bug | `# The provider sends "null" as a string (ticket #123).` |
+| A platform or library quirk | `# SQLite ignores the length of String(200); Postgres enforces it.` |
+| A regex's format | `# PT postcode: 4 digits, a dash, 3 digits.` |
 
-- **Docstrings** on every public module, class and function you touch: one
-  line saying what it is for, then anything a caller must know (what it
-  raises, what `None` means, what it costs).
-- A `# TODO:` says what and why: `# TODO: page this once orders exceed 10k.`
-- Never a comment that repeats the code (`count += 1  # add one`), and never
-  one that is no longer true — fix or delete it.
+- **Docstrings**: one line on every public class and function, saying what
+  it is for or what a caller must know (what it raises, what `None` means).
+- A `# TODO:` carries a ticket or a condition: `# TODO(#123): page past 10k orders.`
 
 ## 4. Report
 

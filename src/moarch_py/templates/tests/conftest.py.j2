@@ -1,5 +1,3 @@
-"""Fixtures every test shares: an app on a fresh in-memory database, clients, and a mock app."""
-
 from collections.abc import AsyncIterator
 
 import pytest
@@ -16,11 +14,7 @@ from {{ name.package }}.main import create_app
 
 @pytest.fixture
 async def app() -> AsyncIterator[FastAPI]:
-    """A new app per test, on its own empty in-memory SQLite database.
-
-    Tests never share rows, and need no database server, whatever engine the
-    app uses in production.
-    """
+    """A new app per test, on its own empty in-memory SQLite database."""
     settings = Settings(
         environment=Environment.TEST,
         database_url="sqlite+aiosqlite:///:memory:",
@@ -49,11 +43,7 @@ async def session(app: FastAPI) -> AsyncIterator[AsyncSession]:
 
 @pytest.fixture
 async def mock_client() -> AsyncIterator[AsyncClient]:
-    """Calls an app with `mock_responses` on, whose database has no tables at all.
-
-    Any mocked endpoint that reached the database would fail here, which is
-    how these tests prove that mock mode needs no data and no database.
-    """
+    """Calls an app with `mock_responses` on, whose database has no tables at all."""
     settings = Settings(
         environment=Environment.TEST,
         database_url="sqlite+aiosqlite:///:memory:",

@@ -1,5 +1,3 @@
-"""Error reporting with Sentry: every unhandled exception, with its request."""
-
 import sentry_sdk
 
 from {{ name.package }}.core.config import Settings
@@ -13,7 +11,6 @@ def configure_sentry(settings: Settings) -> None:
         dsn=settings.sentry_dsn,
         environment=settings.environment.value,
         traces_sample_rate=settings.sentry_traces_sample_rate,
-        # No user details (email, IP) in reports unless you decide otherwise.
         # sentry-sdk 3 names this data_collection (2.x: send_default_pii).
         data_collection={"user_info": False},
     )

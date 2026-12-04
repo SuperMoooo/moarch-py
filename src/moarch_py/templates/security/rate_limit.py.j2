@@ -1,11 +1,3 @@
-"""Rate limiting: each client gets so many requests a minute, counted in Redis.
-
-Counted in Redis, not in memory, so every instance of the API counts one
-client together. Fixed one-minute windows: simple, and a burst across a
-window's edge reaching twice the limit is fine for what this is for, slowing
-password guessing and scraping.
-"""
-
 import logging
 import time
 from dataclasses import dataclass
@@ -48,7 +40,6 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         """The rule [path] counts against, or None for paths never limited."""
         if path.startswith(_EXEMPT_PREFIXES):
             return None
-        # Sign-in paths get the tight limit: that is where passwords are guessed.
         return self.auth_rule if path.startswith(self.auth_prefix) else self.default_rule
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
@@ -56,8 +47,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         rule = self.rule_for(request.url.path)
         if rule is None:
             return await call_next(request)
-        # Behind a load balancer this is the real client, not the balancer, when
-        # uvicorn trusts the balancer (FORWARDED_ALLOW_IPS) to say who called.
+        # The real client when uvicorn trusts the balancer (FORWARDED_ALLOW_IPS).
         client = request.client.host if request.client else "unknown"
         window = int(time.time() // WINDOW_SECONDS)
         redis: Redis = request.app.state.redis
@@ -74,7 +64,6 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
     async def _count(self, redis: Redis, key: str) -> int:
         count = await redis.incr(key)
         if count == 1:
-            # Redis deletes the counter itself once its window is over.
             await redis.expire(key, WINDOW_SECONDS)
         return count
 

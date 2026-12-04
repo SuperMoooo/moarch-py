@@ -1,5 +1,3 @@
-"""Builds the {{ module.plural_title.lower() }} service for each request: session → repository → service."""
-
 from typing import Annotated
 
 from fastapi import Depends, Request
@@ -12,13 +10,8 @@ from {{ name.package }}.modules.{{ module.package }}.service import {{ module.mo
 
 
 def get_{{ module.singular_snake }}_service(session: SessionDep, request: Request) -> {{ module.model_class }}Service:
-    """A service on this request's session; FastAPI calls it once per request.
-
-    With `MOCK_RESPONSES=true` it is the mock service instead, which answers
-    from `mocks.py`. The session is still opened, but it connects to the
-    database only on a first query, which the mock never makes.
-    """
-    # The app's own settings, not get_settings(): tests build apps with theirs.
+    """A service on this request's session; FastAPI calls it once per request."""
+    # Not get_settings(): tests build apps with their own settings.
     settings: Settings = request.app.state.settings
     if settings.mock_responses:
         return {{ module.model_class }}MockService()

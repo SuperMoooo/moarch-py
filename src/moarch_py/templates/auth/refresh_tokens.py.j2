@@ -1,5 +1,3 @@
-"""Refresh tokens: single-use, traded on every refresh, revoked as a family on reuse."""
-
 import hashlib
 import secrets
 import uuid
@@ -62,12 +60,7 @@ class RefreshTokens:
         return token
 
     async def rotate(self, token: str) -> tuple[int, str]:
-        """Trades [token] for the next one of its family: (user id, new token).
-
-        A token already traded means someone holds a copy. Which one is the
-        thief cannot be known, so the whole family is revoked and both sign in
-        again (RefreshTokenReusedError).
-        """
+        """Trades [token] for the next one of its family: (user id, new token)."""
         stored = await self.repository.find_by_hash(hash_token(token))
         now = datetime.now(UTC)
         if stored is None or stored.revoked_at is not None or as_utc(stored.expires_at) <= now:

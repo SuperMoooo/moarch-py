@@ -1,5 +1,3 @@
-"""Refresh tokens: rotated on every refresh, and a reused one ends the whole session."""
-
 from datetime import UTC, datetime, timedelta
 
 from httpx import AsyncClient
@@ -43,8 +41,6 @@ async def test_a_reused_refresh_token_ends_the_session(client: AsyncClient) -> N
     latest = await client.post(f"{URL}/refresh", json={"refresh_token": second["refresh_token"]})
 
     assert reused.status_code == 401
-    # The newest token of that session is revoked too: whoever holds it, thief
-    # or user, must sign in again.
     assert latest.status_code == 401
 
 

@@ -1,16 +1,3 @@
-"""The /ws endpoint: one WebSocket per client, fed by the broadcaster.
-
-The protocol, for the app:
-1. Connect to `/api/v1/ws` (the Flutter moarch's realtime service does).
-2. With auth, first send `{"type": "auth", "access_token": "..."}` within 5
-   seconds; otherwise the server closes with code 1008. The token goes in a
-   message, not the URL, because URLs end up in access logs.
-3. The server answers `{"event": "connected", "data": {...}}` once it is
-   listening: nothing published after that is missed.
-4. Every message after that is `{"event": ..., "data": {...}}`. What the
-   client sends is ignored.
-"""
-
 import asyncio
 import contextlib
 from collections.abc import Callable
@@ -25,7 +12,6 @@ router = APIRouter(tags=["Realtime"])
 
 AUTH_TIMEOUT_SECONDS = 5
 
-# How long to wait for a message before waiting again; any value works.
 _WAIT_SECONDS = 30.0
 
 
@@ -36,7 +22,6 @@ async def connect(websocket: WebSocket) -> None:
     try:
         await _serve(websocket)
     except WebSocketDisconnect:
-        # The client left; there is nobody to answer.
         return
 
 
@@ -58,7 +43,6 @@ async def _serve(websocket: WebSocket) -> None:
             await _wait_until_closed(websocket)
         finally:
             forwarding.cancel()
-            # It ends with the connection; whatever it raised then no longer matters.
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await forwarding
 
@@ -66,7 +50,6 @@ async def _serve(websocket: WebSocket) -> None:
 async def _authenticate(
     websocket: WebSocket, reader: Callable[[str, Settings], int | None]
 ) -> int | None:
-    """The user the first message's access token belongs to, or None."""
     try:
         first = await asyncio.wait_for(websocket.receive_json(), timeout=AUTH_TIMEOUT_SECONDS)
     except (TimeoutError, ValueError, KeyError):
@@ -88,6 +71,6 @@ async def _forward(subscription: Subscription, websocket: WebSocket) -> None:
 
 
 async def _wait_until_closed(websocket: WebSocket) -> None:
-    # Reading is how a disconnect is noticed; what the client sends is ignored.
+    # Reading is how a disconnect is noticed.
     while (await websocket.receive())["type"] != "websocket.disconnect":
         pass

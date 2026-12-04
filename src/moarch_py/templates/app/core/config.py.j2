@@ -1,5 +1,3 @@
-"""Settings read from the environment and `.env`, validated once at startup."""
-
 from enum import StrEnum
 from functools import lru_cache
 from typing import Self
@@ -21,15 +19,12 @@ class LogFormat(StrEnum):
     """How log lines are written: readable by people, or one JSON object per line."""
 
     TEXT = "text"
-    # For a log collector (Loki, CloudWatch, Datadog): every field is searchable.
     JSON = "json"
 
 
 class Settings(BaseSettings):
     """Every configuration value the app reads. Add a field here, then to `.env.example`."""
 
-    # Real environment variables win over `.env`, so a container or CI can
-    # override any value without touching the file.
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     app_name: str = "{{ name.title }}"
@@ -39,15 +34,11 @@ class Settings(BaseSettings):
     log_format: LogFormat = LogFormat.TEXT
 
     database_url: str = "{{ database.local_url(name.package) }}"
-    # Logs every SQL statement; useful locally, far too noisy in production.
     database_echo: bool = False
 
     api_v1_prefix: str = "/api/v1"
     cors_origins: list[str] = []
 
-    # Every module answers from its `mocks.py` samples instead of the
-    # database, so a client app can be built and tested before real data
-    # exists, or with no database running at all.
     mock_responses: bool = False
 
     # moarch:settings

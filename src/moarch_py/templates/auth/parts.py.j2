@@ -1,12 +1,3 @@
-"""The optional parts of sign-in, and the events every sign-in reports.
-
-Refresh tokens, lockout and email verification are options. Each part is a
-`Protocol` here and `None` in `AuthParts` until its option adds it in
-`dependencies.build_auth_parts`; the service checks a part before using it.
-So one `AuthService` works for any combination, and `moarch-py create`
-adding an option later is one line there, not a rewrite of the service.
-"""
-
 import logging
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -57,12 +48,7 @@ class RefreshTokenIssuer(Protocol):
 
 
 class LoginLockout(Protocol):
-    """Lockout after repeated wrong passwords (`create security lockout`).
-
-    Counted per account *and* client (its IP address), so someone who knows
-    your email can only lock themselves out, not you; an account-wide ceiling
-    still stops guessing spread over many addresses.
-    """
+    """Lockout after repeated wrong passwords (`create security lockout`)."""
 
     async def ensure_not_locked(self, user_id: int, client: str) -> None:
         """Raises AccountLockedError while [client] (or the whole account) is locked."""

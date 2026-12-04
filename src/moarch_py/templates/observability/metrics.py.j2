@@ -1,13 +1,10 @@
-"""Prometheus metrics at /metrics: requests by route and status, and how long they took."""
-
 import time
 
 from fastapi import FastAPI
 from prometheus_client import Counter, Histogram, make_asgi_app
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-# Labelled by the route's template (`/orders/{order_id}`), never the raw
-# path: one series per order id would swamp Prometheus.
+# Labelled by the route's template, never the raw path: one series per id would swamp Prometheus.
 REQUESTS = Counter("http_requests_total", "HTTP requests", ["method", "route", "status"])
 DURATION = Histogram("http_request_duration_seconds", "HTTP request duration", ["method", "route"])
 
@@ -35,7 +32,6 @@ class MetricsMiddleware:
         try:
             await self.app(scope, receive, send_and_note_status)
         finally:
-            # The router writes the matched route into the scope as it routes.
             route = getattr(scope.get("route"), "path", "unmatched")
             method = scope["method"]
             REQUESTS.labels(method, route, str(status_code)).inc()

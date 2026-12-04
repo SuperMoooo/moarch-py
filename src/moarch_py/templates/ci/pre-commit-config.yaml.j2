@@ -1,6 +1,4 @@
-# Runs on every `git commit` once installed: `uv run pre-commit install`.
-# The hooks call the project's own ruff through uv, so their version is the
-# one in uv.lock — the same as CI — rather than a second pin here.
+# Install once: `uv run pre-commit install`. The hooks run the ruff in uv.lock, as CI does.
 repos:
   - repo: local
     hooks:
@@ -19,7 +17,6 @@ repos:
         entry: uv run lint-imports
         language: system
         types: [python]
-        # It reads the whole import graph, not the changed files one by one.
         pass_filenames: false
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0

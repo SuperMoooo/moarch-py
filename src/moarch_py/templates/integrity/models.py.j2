@@ -1,5 +1,3 @@
-"""The integrity_challenges table: single-use challenges the app's attestation must carry."""
-
 from datetime import datetime
 
 from sqlalchemy import DateTime, String
@@ -9,10 +7,7 @@ from {{ name.package }}.db.base import Base
 
 
 class IntegrityChallenge(Base):
-    """A random challenge handed to the app, which Google or Apple sign into their verdict.
-
-    Single-use and short-lived, so a verdict captured once cannot be replayed.
-    """
+    """A random challenge handed to the app, which Google or Apple sign into their verdict."""
 
     __tablename__ = "integrity_challenges"
 
