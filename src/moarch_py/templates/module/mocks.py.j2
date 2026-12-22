@@ -3,6 +3,9 @@
 from datetime import UTC, datetime
 
 from {{ name.package }}.core.errors import NotFoundError
+{% if pagination == "cursor" %}
+from {{ name.package }}.core.pagination import decode_cursor, encode_cursor
+{% endif %}
 from {{ name.package }}.modules.{{ module.package }}.models import {{ module.model_class }}
 from {{ name.package }}.modules.{{ module.package }}.schemas import (
     {{ module.model_class }}Create,
@@ -36,6 +39,18 @@ class {{ module.model_class }}MockService({{ module.model_class }}Service):
     def __init__(self) -> None:
         pass
 
+{% if pagination == "cursor" %}
+    async def list_page(self, *, cursor: str | None, limit: int) -> {{ module.model_class }}Page:
+        """The samples after [cursor], with the next cursor, as the real list returns them."""
+        after_id = decode_cursor(cursor) or 0
+        remaining = [item for item in sample_{{ module.package }}() if item.id > after_id]
+        page_rows = remaining[:limit]
+        has_more = len(remaining) > limit
+        return {{ module.model_class }}Page(
+            items=[{{ module.model_class }}Read.model_validate(item) for item in page_rows],
+            next_cursor=encode_cursor(page_rows[-1].id) if has_more else None,
+        )
+{% else %}
     async def list_page(self, *, offset: int, limit: int) -> {{ module.model_class }}Page:
         """One page of the samples, with their total, as the real list returns it."""
         {{ module.package }} = sample_{{ module.package }}()
@@ -45,6 +60,7 @@ class {{ module.model_class }}MockService({{ module.model_class }}Service):
             offset=offset,
             limit=limit,
         )
+{% endif %}
 
     async def get(self, {{ module.singular_snake }}_id: int) -> {{ module.model_class }}:
         """The sample with this id, or NotFoundError (404), so a client can test both."""

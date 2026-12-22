@@ -51,6 +51,9 @@ class ProjectManifest:
     broker: str = "none"
     """The task broker (`none`, `rabbitmq`, `redis`); `none` before 0.3.0 and without a worker."""
 
+    pagination: str = "offset"
+    """How `create module` paginates a list (`offset`, `cursor`); `offset` before 0.6.0."""
+
     stack: list[str] = field(default_factory=list)
     """The checklist options the project has: those `init` was given, then each `create` added."""
 
@@ -61,7 +64,9 @@ class ProjectManifest:
     """Project-relative path → `hash_content` of the file as moarch-py wrote it."""
 
     @classmethod
-    def new(cls, *, package: str, database: str, broker: str, stack: list[str]) -> ProjectManifest:
+    def new(
+        cls, *, package: str, database: str, broker: str, pagination: str, stack: list[str]
+    ) -> ProjectManifest:
         """A manifest for a project `init` is generating now."""
         return cls(
             version=__version__,
@@ -70,6 +75,7 @@ class ProjectManifest:
             package=package,
             database=database,
             broker=broker,
+            pagination=pagination,
             stack=stack,
         )
 
@@ -87,6 +93,7 @@ class ProjectManifest:
             package=str(data["package"]),
             database=str(data.get("database", "")),
             broker=str(data.get("broker", "none")),
+            pagination=str(data.get("pagination", "offset")),
             stack=list(data.get("stack", [])),
             # 0.1.0 called them features; reading that key keeps those projects working.
             modules=list(data.get("modules", data.get("features", []))),
@@ -115,6 +122,7 @@ class ProjectManifest:
                 "package": self.package,
                 "database": self.database,
                 "broker": self.broker,
+                "pagination": self.pagination,
                 "stack": self.stack,
                 "modules": self.modules,
                 "files": dict(sorted(self.files.items())),

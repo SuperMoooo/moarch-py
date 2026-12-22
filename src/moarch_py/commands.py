@@ -13,6 +13,7 @@ from enum import StrEnum
 from pathlib import Path
 
 import yaml
+from rich.markup import escape
 
 from moarch_py import __version__
 from moarch_py.catalog import CATALOG, ScaffoldSpec
@@ -27,6 +28,7 @@ from moarch_py.options import (
     Broker,
     Database,
     OptionsError,
+    Pagination,
     ProjectOptions,
     default_keys,
     resolve_needs,
@@ -48,7 +50,7 @@ from moarch_py.scaffold import (
 )
 from moarch_py.terminal import FAILED, OK, WARNING, console
 from moarch_py.uv_runner import CommandFailedError, run, uv_version
-from moarch_py.wizard import ask_checklists, ask_database, ask_preset
+from moarch_py.wizard import ask_checklists, ask_database, ask_pagination, ask_preset
 
 # `python -m ruff`, not the `.venv/Scripts/ruff.exe` launcher: antivirus
 # heuristics (AVG/Avast Auto-Sandbox) treat every new launcher in a fresh venv
@@ -73,6 +75,7 @@ class InitRequest:
     install: bool
     preset: str | None = None
     broker: Broker | None = None
+    pagination: Pagination | None = None
 
 
 def resolve_project_root(name: str | None) -> tuple[Path, ProjectName]:
@@ -136,6 +139,15 @@ def collect_options(project_name: ProjectName, request: InitRequest) -> ProjectO
         raise UsageError(str(error)) from error
 
 
+def collect_pagination(request: InitRequest) -> Pagination:
+    """How modules paginate: from `--pagination`, else asked, else offset without a terminal."""
+    if request.pagination is not None:
+        return request.pagination
+    if request.take_defaults or request.preset or not sys.stdin.isatty():
+        return Pagination.OFFSET
+    return ask_pagination()
+
+
 def run_init(request: InitRequest) -> None:
     """`moarch-py init`: plans every file, writes them, installs, formats, records."""
     root, project_name = resolve_project_root(request.name)
@@ -147,7 +159,8 @@ def run_init(request: InitRequest) -> None:
             "(or pass --no-install to only write the files)."
         )
 
-    plan, manifest = plan_project(root, options, uv_version=detected_uv)
+    pagination = collect_pagination(request)
+    plan, manifest = plan_project(root, options, uv_version=detected_uv, pagination=pagination)
     dependencies = dependencies_for(options)
     pyproject_path = root / "pyproject.toml"
     existing_pyproject = (
@@ -170,8 +183,8 @@ def run_init(request: InitRequest) -> None:
 
     if request.dry_run:
         _print_plan(plan, title=f"Would create {project_name.distribution} in {root}")
-        console.print(f"Runtime packages: {', '.join(dependencies.runtime)}")
-        console.print(f"Dev packages:     {', '.join(dependencies.development)}")
+        console.print(f"Runtime packages: {escape(', '.join(dependencies.runtime))}")
+        console.print(f"Dev packages:     {escape(', '.join(dependencies.development))}")
         return
 
     root.mkdir(parents=True, exist_ok=True)
@@ -211,10 +224,10 @@ def _install(root: Path, runtime: list[str], development: list[str]) -> None:
         run([*RUFF, "check", "--fix", "--quiet", "."], cwd=root)
         console.print(f"{OK} Formatted with ruff")
     except CommandFailedError as error:
-        console.print(f"{FAILED} {error}")
+        console.print(f"{FAILED} {escape(str(error))}")
         console.print(
             "The files are written. Fix the problem above, then run in the project:\n"
-            f"  uv add {' '.join(runtime)}\n  uv add --dev {' '.join(development)}"
+            + escape(f"  uv add {' '.join(runtime)}\n  uv add --dev {' '.join(development)}")
         )
         raise SystemExit(1) from error
 
@@ -262,6 +275,7 @@ class CreateModuleRequest:
     project_root: Path
     dry_run: bool
     force: bool
+    pagination: Pagination | None = None
 
 
 def run_create_module(request: CreateModuleRequest) -> None:
@@ -272,7 +286,7 @@ def run_create_module(request: CreateModuleRequest) -> None:
     if module.package in manifest.modules and not request.force:
         raise UsageError(f"Module '{module.package}' already exists (--force to regenerate it).")
 
-    plan = plan_module(root, manifest, module)
+    plan = plan_module(root, manifest, module, request.pagination)
     if request.dry_run:
         _print_plan(plan, title=f"Would create module {module.package}")
         return
@@ -458,8 +472,8 @@ def run_add_options(request: AddOptionsRequest) -> None:
     added = [key for key in updated.enabled if key not in current.enabled]
     if request.dry_run:
         _print_plan(plan, title=f"Would add {', '.join(added)}")
-        console.print(f"Runtime packages: {', '.join(runtime) or 'none'}")
-        console.print(f"Dev packages:     {', '.join(development) or 'none'}")
+        console.print(f"Runtime packages: {escape(', '.join(runtime)) or 'none'}")
+        console.print(f"Dev packages:     {escape(', '.join(development)) or 'none'}")
         return
 
     manifest.stack = updated.enabled
@@ -485,10 +499,10 @@ def _add_packages(root: Path, runtime: list[str], development: list[str]) -> Non
                 run(["uv", "add", "--dev", *development], cwd=root)
         console.print(f"{OK} Added {', '.join([*runtime, *development])}")
     except CommandFailedError as error:
-        console.print(f"{FAILED} {error}")
+        console.print(f"{FAILED} {escape(str(error))}")
         console.print(
             "The files are written. Add the packages by hand:\n"
-            f"  uv add {' '.join(runtime)}\n  uv add --dev {' '.join(development)}"
+            + escape(f"  uv add {' '.join(runtime)}\n  uv add --dev {' '.join(development)}")
         )
         raise SystemExit(1) from error
 
@@ -895,7 +909,7 @@ def _apply_fixes(
             console.print(f"{OK} Updated uv.lock")
     except (CommandFailedError, UsageError) as error:
         # The checks run again after this, so whatever is left is still reported.
-        console.print(f"{FAILED} {error}")
+        console.print(f"{FAILED} {escape(str(error))}")
 
 
 def _restore_files(

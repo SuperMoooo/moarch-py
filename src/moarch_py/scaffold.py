@@ -15,7 +15,7 @@ from moarch_py.catalog import CATALOG, INSERTS, PROJECT_SKILLS, AnchorInsert, Sc
 from moarch_py.file_plan import FilePlan, insert_at_anchor
 from moarch_py.manifest import MANIFEST_FILE, ProjectManifest
 from moarch_py.naming import ModelName, ModuleName, ProjectName
-from moarch_py.options import Broker, Database, ProjectOptions
+from moarch_py.options import Broker, Database, Pagination, ProjectOptions
 from moarch_py.render import render, render_text
 
 # The version generated projects target. 3.12 is the most widely used Python
@@ -171,7 +171,11 @@ class MissingTargetError(Exception):
 
 
 def plan_project(
-    root: Path, options: ProjectOptions, *, uv_version: str | None
+    root: Path,
+    options: ProjectOptions,
+    *,
+    uv_version: str | None,
+    pagination: Pagination = Pagination.OFFSET,
 ) -> tuple[FilePlan, ProjectManifest]:
     """Every file `init` writes for [options] (pyproject.toml excepted), and its manifest."""
     plan = plan_options(root, options, previous=None, uv_version=uv_version)
@@ -179,6 +183,7 @@ def plan_project(
         package=options.name.package,
         database=options.database.value,
         broker=options.broker.value,
+        pagination=pagination.value,
         stack=options.enabled,
     )
     manifest.record(plan.files)
@@ -232,13 +237,22 @@ def load_manifest(root: Path) -> ProjectManifest:
     return manifest
 
 
-def plan_module(root: Path, manifest: ProjectManifest, module: ModuleName) -> FilePlan:
-    """The module's files and tests, plus its registration at the two anchors."""
+def plan_module(
+    root: Path,
+    manifest: ProjectManifest,
+    module: ModuleName,
+    pagination: Pagination | None = None,
+) -> FilePlan:
+    """The module's files and tests, plus its registration at the two anchors.
+
+    [pagination] overrides the project's own (`.moarch-py.yaml`) for this module.
+    """
     project = ProjectName.parse(manifest.package)
     context = {
         "name": project,
         "module": module,
         "database": Database(manifest.database),
+        "pagination": (pagination or Pagination(manifest.pagination)).value,
     }
     package_dir = f"src/{project.package}"
     module_dir = f"{package_dir}/modules/{module.package}"

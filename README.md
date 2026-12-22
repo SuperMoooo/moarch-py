@@ -42,11 +42,13 @@ moarch-py init --all                # default structure, no prompts
 moarch-py init --db sqlite          # pick the database without the question (postgres | mysql | sqlite)
 moarch-py init --preset fintech     # start the checklists from a kind of app (see below)
 moarch-py init --broker rabbitmq    # pick the task broker without the question (none | rabbitmq | redis)
+moarch-py init --pagination cursor  # how module lists page, without the question (offset | cursor)
 moarch-py init --dry-run            # list every file it would write
 moarch-py init --no-install         # write the files, skip `uv add`
 
 moarch-py create module <name>      # a module: public.py + every layer, registered at the # moarch: anchors
 moarch-py create module <name> -p path/to/project --dry-run
+moarch-py create module <name> --pagination cursor   # this module pages by cursor, whatever the project's default
 moarch-py create model <module> <name>   # another model inside a module: class, schemas, repository, test
 
 moarch-py create auth [--no-refresh] [--google] [--apple]   # users, sign-in, tokens
@@ -99,6 +101,23 @@ Coming next, with the same syntax as the Flutter moarch:
 
 `create feature` still works as a hidden alias of `create module` (its name in
 0.1.0, and the Flutter moarch's word).
+
+### Pagination
+
+A module's list endpoint pages one of two ways, chosen at `init`
+(`--pagination`, recorded in `.moarch-py.yaml`) and overridable per module
+with `create module <name> --pagination`:
+
+- **offset** (the default): `GET /orders?offset=40&limit=20` returns
+  `{items, total, offset, limit}`, for numbered pages.
+- **cursor**: `GET /orders?cursor=…&limit=20` returns `{items, next_cursor}`;
+  send `next_cursor` back for the next page, and stop when it is `null`. Rows
+  added between requests are never skipped or repeated, which suits infinite
+  scroll. The cursor is opaque (`core/pagination.py`), and a forged one gets
+  `400 invalid_cursor`.
+
+Every project's `BaseRepository` has both reads: `list_page` (offset) and
+`list_after` (cursor).
 
 ## What it generates
 

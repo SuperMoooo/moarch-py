@@ -31,7 +31,7 @@ from moarch_py.commands import (
 )
 from moarch_py.file_plan import AnchorNotFoundError, FileConflictError
 from moarch_py.naming import InvalidNameError
-from moarch_py.options import Broker, Database
+from moarch_py.options import Broker, Database, Pagination
 from moarch_py.presets import PRESETS
 from moarch_py.scaffold import (
     MissingTargetError,
@@ -112,6 +112,12 @@ def init(
         Broker | None,
         typer.Option("--broker", help="Background tasks broker, skipping that question."),
     ] = None,
+    pagination: Annotated[
+        Pagination | None,
+        typer.Option(
+            "--pagination", help="How module lists page (offset | cursor), skipping that question."
+        ),
+    ] = None,
     dry_run: Annotated[
         bool, typer.Option("--dry-run", help="List what would be written; write nothing.")
     ] = False,
@@ -133,6 +139,7 @@ def init(
                 install=install,
                 preset=preset,
                 broker=broker,
+                pagination=pagination,
             )
         )
     )
@@ -152,11 +159,24 @@ def create_module(
     force: Annotated[
         bool, typer.Option("--force", help="Overwrite the module's files if they exist.")
     ] = False,
+    pagination: Annotated[
+        Pagination | None,
+        typer.Option(
+            "--pagination",
+            help="How this module's list pages (offset | cursor); default: the project's.",
+        ),
+    ] = None,
 ) -> None:
     """A module: public.py for other modules, plus model, schemas, repository, service, router."""
     _run(
         lambda: run_create_module(
-            CreateModuleRequest(name=name, project_root=project, dry_run=dry_run, force=force)
+            CreateModuleRequest(
+                name=name,
+                project_root=project,
+                dry_run=dry_run,
+                force=force,
+                pagination=pagination,
+            )
         )
     )
 

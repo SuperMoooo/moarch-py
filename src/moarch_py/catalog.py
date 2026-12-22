@@ -110,6 +110,7 @@ _BASE: tuple[ScaffoldSpec, ...] = (
     ScaffoldSpec("logging", f"{_PKG}/core/logging.py", "app/core/logging.py.j2", "core"),
     ScaffoldSpec("request-id", f"{_PKG}/core/request_id.py", "app/core/request_id.py.j2", "core"),
     ScaffoldSpec("errors", f"{_PKG}/core/errors.py", "app/core/errors.py.j2", "core"),
+    ScaffoldSpec("pagination", f"{_PKG}/core/pagination.py", "app/core/pagination.py.j2", "core"),
     ScaffoldSpec("db", f"{_PKG}/db/__init__.py", "app/empty_init.py.j2", "db"),
     ScaffoldSpec("db-base", f"{_PKG}/db/base.py", "app/db/base.py.j2", "db"),
     ScaffoldSpec("db-session", f"{_PKG}/db/session.py", "app/db/session.py.j2", "db"),
@@ -131,6 +132,9 @@ _BASE: tuple[ScaffoldSpec, ...] = (
     ScaffoldSpec("test-logging", "tests/test_logging.py", "tests/test_logging.py.j2", "tests"),
     ScaffoldSpec("test-openapi", "tests/test_openapi.py", "tests/test_openapi.py.j2", "tests"),
     ScaffoldSpec("test-errors", "tests/test_errors.py", "tests/test_errors.py.j2", "tests"),
+    ScaffoldSpec(
+        "test-pagination", "tests/test_pagination.py", "tests/test_pagination.py.j2", "tests"
+    ),
     # ── migrations ────────────────────────────────────────────────────────
     ScaffoldSpec(
         "alembic-ini", "alembic.ini", "migrations/alembic.ini.j2", "migrations", _migrations

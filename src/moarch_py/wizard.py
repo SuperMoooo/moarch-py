@@ -10,6 +10,7 @@ from moarch_py.options import (
     Broker,
     Checklist,
     Database,
+    Pagination,
     default_keys,
     resolve_needs,
 )
@@ -47,6 +48,16 @@ def ask_database() -> Database:
         default=Database.POSTGRES,
     ).ask()
     return Database(_answered(answer))
+
+
+def ask_pagination() -> Pagination:
+    """Asks how list endpoints page through their rows; offset unless the app scrolls endlessly."""
+    answer = questionary.select(
+        "List pagination:",
+        choices=[questionary.Choice(style.label, value=style) for style in Pagination],
+        default=Pagination.OFFSET,
+    ).ask()
+    return Pagination(_answered(answer))
 
 
 def ask_broker(default: Broker) -> Broker:

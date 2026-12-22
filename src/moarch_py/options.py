@@ -51,6 +51,21 @@ class Database(StrEnum):
         return self.local_url(package).replace("@localhost:", "@db:")
 
 
+class Pagination(StrEnum):
+    """How a module's list endpoint hands out its rows one page at a time."""
+
+    OFFSET = "offset"
+    CURSOR = "cursor"
+
+    @property
+    def label(self) -> str:
+        """The name shown in the wizard."""
+        return {
+            Pagination.OFFSET: "Offset — ?offset=&limit=, with a total (numbered pages)",
+            Pagination.CURSOR: "Cursor — ?cursor=&limit=, with next_cursor (infinite scroll)",
+        }[self]
+
+
 class Broker(StrEnum):
     """The message server that carries background tasks from the API to the worker."""
 

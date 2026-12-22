@@ -16,11 +16,19 @@ router = APIRouter(prefix="/{{ module.url_path }}", tags=["{{ module.plural_titl
 @router.get("")
 async def list_{{ module.package }}(
     service: {{ module.model_class }}ServiceDep,
+{% if pagination == "cursor" %}
+    cursor: Annotated[str | None, Query(max_length=200)] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> {{ module.model_class }}Page:
+    """One page of {{ module.plural_title.lower() }}, oldest first; `next_cursor` fetches the next."""
+    return await service.list_page(cursor=cursor, limit=limit)
+{% else %}
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> {{ module.model_class }}Page:
     """One page of {{ module.plural_title.lower() }}."""
     return await service.list_page(offset=offset, limit=limit)
+{% endif %}
 
 
 @router.get("/{% raw %}{{% endraw %}{{ module.singular_snake }}_id{% raw %}}{% endraw %}")

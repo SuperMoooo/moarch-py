@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.6.0 — 22/12/2026
+
+Cursor pagination, and four fixes found scaffolding into an existing
+`uv init` folder inside a monorepo. Run `moarch-py update` to get
+`core/pagination.py`, its test and the new `BaseRepository.list_after`.
+
+- **Lists can page by cursor.** `init --pagination cursor` (or the new wizard
+  question) makes every `create module` list answer `?cursor=&limit=` with
+  `{items, next_cursor}`, so infinite scroll never skips or repeats a row
+  added between pages. `create module <name> --pagination offset|cursor`
+  overrides the project's choice for one module. Offset stays the default,
+  and projects made before 0.6.0 keep it.
+- **Every project gets both reads.** `BaseRepository.list_after` reads the
+  rows after an id; `core/pagination.py` encodes and decodes the opaque cursor;
+  a forged cursor answers `400 invalid_cursor` (`InvalidCursorError`).
+- **`init` in a `uv init` folder imports its package.** The
+  `[tool.uv] package = false` that `uv init` writes is removed; with it,
+  `src/<package>` was never installed and every test failed to import.
+- **Printed commands keep their extras.** When `uv add` failed, the command
+  moarch-py printed to run by hand had lost `[standard]`, `[asyncio]` and the
+  other extras (read as terminal markup); it now prints them as they are.
+- **The import contract uses import-linter's current keys**
+  (`ignored_imports`, `unmatched_ignored_imports_alerting`), which silences
+  its deprecation warnings; generated projects now ask for
+  `import-linter>=2.18`. Existing projects can rename the two keys in
+  `pyproject.toml` by hand.
+
 ## 0.5.3 — 04/12/2026
 
 Generated projects carry almost no comments. Run `moarch-py update` to

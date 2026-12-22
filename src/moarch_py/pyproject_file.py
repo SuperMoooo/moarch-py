@@ -61,12 +61,23 @@ def build_pyproject(
     document["build-system"] = build_system
 
     tool = _table(document, "tool")
+    _drop_uv_script_mode(tool)
     tool["ruff"] = _ruff_config(python_version)
     tool["mypy"] = _mypy_config(python_version)
     pytest_table = _table(tool, "pytest")
     pytest_table["ini_options"] = _pytest_config()
     tool["importlinter"] = _import_linter_config(options.name.package)
     return tomlkit.dumps(document)
+
+
+def _drop_uv_script_mode(tool: Table) -> None:
+    """Drops `uv init`'s `[tool.uv] package = false`: with it, `src/<package>` never imports."""
+    uv_settings = tool.get("uv")
+    if not isinstance(uv_settings, Table) or uv_settings.get("package") is not False:
+        return
+    del uv_settings["package"]
+    if not uv_settings:
+        del tool["uv"]
 
 
 def _ruff_config(python_version: str) -> Table:
@@ -118,10 +129,10 @@ def _import_linter_config(package: str) -> Table:
     contract["type"] = "independence"
     contract["modules"] = [f"{modules}.*"]
     # `**` (any depth) on the left: import-linter rejects `*` followed by `**`.
-    contract["ignore_imports"] = [f"{modules}.** -> {modules}.*.public"]
+    contract["ignored_imports"] = [f"{modules}.** -> {modules}.*.public"]
     # A project with no module, or none that uses another yet, matches nothing
     # here; that is fine, not a configuration error (import-linter's default).
-    contract["unmatched_ignore_imports_alerting"] = "none"
+    contract["unmatched_ignored_imports_alerting"] = "none"
     contracts = tomlkit.aot()
     contracts.append(contract)
 

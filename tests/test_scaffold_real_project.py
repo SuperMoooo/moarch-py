@@ -43,8 +43,10 @@ def test_a_generated_project_passes_its_own_checks(
     created = runner.invoke(app, ["init", "demo-api", "--all", "--db", database])
     assert created.exit_code == 0, created.output
     project = tmp_path / "demo-api"
-    for module in ("orders", "invoices"):
-        added = runner.invoke(app, ["create", "module", module, "-p", str(project)])
+    for module, pagination in (("orders", "offset"), ("invoices", "cursor")):
+        added = runner.invoke(
+            app, ["create", "module", module, "--pagination", pagination, "-p", str(project)]
+        )
         assert added.exit_code == 0, added.output
     lines = runner.invoke(app, ["create", "model", "orders", "order_lines", "-p", str(project)])
     assert lines.exit_code == 0, lines.output
@@ -82,7 +84,10 @@ def test_a_preset_project_with_every_option_passes_its_own_checks(
     monkeypatch.chdir(tmp_path)
     runner = CliRunner()
 
-    created = runner.invoke(app, ["init", "demo-api", "--preset", "fintech", "--db", database])
+    created = runner.invoke(
+        app,
+        ["init", "demo-api", "--preset", "fintech", "--db", database, "--pagination", "cursor"],
+    )
     assert created.exit_code == 0, created.output
     project = str(tmp_path / "demo-api")
     for command in (

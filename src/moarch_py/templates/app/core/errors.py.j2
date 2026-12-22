@@ -40,6 +40,12 @@ class PermissionDeniedError(AppError):
     code = "permission_denied"
 
 
+class InvalidCursorError(AppError):
+    """A list was asked for a page with a cursor this API did not hand out."""
+
+    code = "invalid_cursor"
+
+
 async def _app_error_handler(_: Request, error: Exception) -> JSONResponse:
     # Starlette types handlers as taking any Exception; the assert only narrows the type.
     assert isinstance(error, AppError)

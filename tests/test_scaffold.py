@@ -10,7 +10,7 @@ import yaml
 
 from moarch_py.catalog import CATALOG, PROJECT_SKILLS
 from moarch_py.naming import ModuleName, ProjectName
-from moarch_py.options import CHECKLISTS, Database, ProjectOptions
+from moarch_py.options import CHECKLISTS, Database, Pagination, ProjectOptions
 from moarch_py.scaffold import plan_module, plan_project
 
 NAME = ProjectName.parse("shop-api")
@@ -235,6 +235,95 @@ def test_a_module_can_answer_from_mocks_when_no_data_exists(tmp_path: Path) -> N
     ast.parse(files["tests/modules/orders/test_orders_mocks.py"])
 
 
+def _module_files(root: Path, pagination: Pagination | None = None) -> dict[str, str]:
+    from moarch_py.manifest import ProjectManifest
+
+    _write_project(root)
+    manifest = ProjectManifest.load(root)
+    assert manifest is not None
+    return plan_module(root, manifest, ModuleName.parse("orders"), pagination).files
+
+
+def test_a_module_pages_by_offset_unless_told_otherwise(tmp_path: Path) -> None:
+    files = _module_files(tmp_path)
+
+    router = files["src/shop_api/modules/orders/router.py"]
+    assert "offset: Annotated[int, Query(ge=0)] = 0," in router
+    assert "total: int" in files["src/shop_api/modules/orders/schemas.py"]
+    assert "pagination" not in files["src/shop_api/modules/orders/service.py"]
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "src/shop_api/modules/orders/router.py",
+        "src/shop_api/modules/orders/schemas.py",
+        "src/shop_api/modules/orders/service.py",
+        "src/shop_api/modules/orders/mocks.py",
+        "tests/modules/orders/test_orders_api.py",
+        "tests/modules/orders/test_orders_mocks.py",
+    ],
+)
+def test_a_cursor_module_renders_valid_python(tmp_path: Path, path: str) -> None:
+    ast.parse(_module_files(tmp_path, Pagination.CURSOR)[path], filename=path)
+
+
+def test_a_cursor_module_hands_out_next_cursor_instead_of_a_total(tmp_path: Path) -> None:
+    files = _module_files(tmp_path, Pagination.CURSOR)
+
+    router = files["src/shop_api/modules/orders/router.py"]
+    assert "cursor: Annotated[str | None, Query(max_length=200)] = None," in router
+    assert "offset" not in router
+    schemas = files["src/shop_api/modules/orders/schemas.py"]
+    assert "next_cursor: str | None" in schemas
+    assert "total: int" not in schemas
+    service = files["src/shop_api/modules/orders/service.py"]
+    assert "self.repository.list_after(decode_cursor(cursor), limit=limit + 1)" in service
+
+
+def test_a_project_recorded_as_cursor_gives_its_modules_cursors(tmp_path: Path) -> None:
+    from moarch_py.manifest import ProjectManifest
+
+    options = ProjectOptions.with_defaults(NAME, Database.POSTGRES)
+    plan, manifest = plan_project(tmp_path, options, uv_version=None, pagination=Pagination.CURSOR)
+    plan.write()
+    (tmp_path / ".moarch-py.yaml").write_text(manifest.render(), encoding="utf-8")
+    loaded = ProjectManifest.load(tmp_path)
+    assert loaded is not None
+    assert loaded.pagination == "cursor"
+
+    files = plan_module(tmp_path, loaded, ModuleName.parse("orders")).files
+
+    assert "next_cursor" in files["src/shop_api/modules/orders/schemas.py"]
+
+
+def test_a_manifest_from_before_pagination_pages_by_offset(tmp_path: Path) -> None:
+    from moarch_py.manifest import ProjectManifest
+
+    (tmp_path / ".moarch-py.yaml").write_text(
+        "version: 0.5.3\npackage: shop_api\ndatabase: postgres\n", encoding="utf-8"
+    )
+
+    manifest = ProjectManifest.load(tmp_path)
+
+    assert manifest is not None
+    assert manifest.pagination == "offset"
+
+
+def test_every_project_gets_the_cursor_helpers_and_both_repository_reads(tmp_path: Path) -> None:
+    files = _plan(tmp_path)
+
+    assert (
+        "def decode_cursor(cursor: str | None) -> int | None:"
+        in files["src/shop_api/core/pagination.py"]
+    )
+    assert "class InvalidCursorError(AppError):" in files["src/shop_api/core/errors.py"]
+    repository = files["src/shop_api/db/repository.py"]
+    assert "async def list_page(" in repository
+    assert "async def list_after(" in repository
+    assert "tests/test_pagination.py" in files
+
+
 def test_mock_responses_are_off_by_default_and_refused_in_production(tmp_path: Path) -> None:
     files = _plan(tmp_path)
 
@@ -258,8 +347,8 @@ def test_the_import_contract_covers_every_module_without_listing_them() -> None:
     (contract,) = import_linter["contracts"]
     assert contract["type"] == "independence"
     assert contract["modules"] == ["shop_api.modules.*"]
-    assert contract["ignore_imports"] == ["shop_api.modules.** -> shop_api.modules.*.public"]
-    assert contract["unmatched_ignore_imports_alerting"] == "none"
+    assert contract["ignored_imports"] == ["shop_api.modules.** -> shop_api.modules.*.public"]
+    assert contract["unmatched_ignored_imports_alerting"] == "none"
 
 
 def test_ci_and_pre_commit_check_the_module_boundaries(tmp_path: Path) -> None:
@@ -275,7 +364,7 @@ def test_import_linter_is_a_dev_dependency() -> None:
     from moarch_py.dependencies import dependencies_for
 
     options = ProjectOptions.with_defaults(NAME, Database.SQLITE)
-    assert "import-linter" in dependencies_for(options).development
+    assert "import-linter>=2.18" in dependencies_for(options).development
 
 
 def test_a_0_1_0_manifest_with_features_still_loads_its_modules(tmp_path: Path) -> None:

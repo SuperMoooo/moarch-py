@@ -24,6 +24,14 @@ class BaseRepository[ModelT: Base]:
         query = select(self.model).order_by(*primary_key).offset(offset).limit(limit)
         return (await self.session.scalars(query)).all()
 
+    async def list_after(self, after_id: int | None, *, limit: int = 50) -> Sequence[ModelT]:
+        """Up to [limit] rows with an id above [after_id], oldest first, for cursor pages."""
+        id_column = inspect(self.model).primary_key[0]
+        query = select(self.model).order_by(id_column).limit(limit)
+        if after_id is not None:
+            query = query.where(id_column > after_id)
+        return (await self.session.scalars(query)).all()
+
     async def count(self) -> int:
         """How many rows the table has, for a paginated response's total."""
         query = select(func.count()).select_from(self.model)

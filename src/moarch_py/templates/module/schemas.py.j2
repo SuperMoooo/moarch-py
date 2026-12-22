@@ -26,6 +26,13 @@ class {{ module.model_class }}Read(BaseModel):
     updated_at: datetime
 
 
+{% if pagination == "cursor" %}
+class {{ module.model_class }}Page(BaseModel):
+    """One page of {{ module.plural_title.lower() }}; send `next_cursor` back as `cursor` for the next one."""
+
+    items: list[{{ module.model_class }}Read]
+    next_cursor: str | None
+{% else %}
 class {{ module.model_class }}Page(BaseModel):
     """One page of {{ module.plural_title.lower() }}, with the total for a pager."""
 
@@ -33,6 +40,7 @@ class {{ module.model_class }}Page(BaseModel):
     total: int
     offset: int
     limit: int
+{% endif %}
 
 
 # moarch:module-schemas

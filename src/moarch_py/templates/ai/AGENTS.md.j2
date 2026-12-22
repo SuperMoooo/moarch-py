@@ -47,6 +47,7 @@ src/{{ name.package }}/
   main.py               create_app(): settings, engine, middleware, routers
   core/config.py        Settings (pydantic-settings): the only place env vars are read
   core/errors.py        AppError and subclasses; the handler that maps them to HTTP
+  core/pagination.py    encode_cursor / decode_cursor for cursor-paged lists
   core/logging.py       logging setup: text or JSON (LOG_FORMAT), the request ID on every line
   core/request_id.py    X-Request-ID: one ID per request, logged and returned
   db/base.py            Base (naming convention), TimestampMixin
@@ -87,7 +88,7 @@ tests/
    - `public.py` hands out **schemas**, never SQLAlchemy models, and functions
      that take the caller's session and never commit.
    - Need something from another module? Add a function to *its* `public.py`.
-     Never silence the contract with a new `ignore_imports` line.
+     Never silence the contract with a new `ignored_imports` line.
    - A foreign key to another module's table is a string
      (`ForeignKey("orders.id")`), which needs no import. Never import
      `db/models.py` from a module: it imports every module.

@@ -1,6 +1,9 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from {{ name.package }}.core.errors import NotFoundError
+{% if pagination == "cursor" %}
+from {{ name.package }}.core.pagination import decode_cursor, encode_cursor
+{% endif %}
 from {{ name.package }}.modules.{{ module.package }}.models import {{ module.model_class }}
 from {{ name.package }}.modules.{{ module.package }}.repository import {{ module.model_class }}Repository
 from {{ name.package }}.modules.{{ module.package }}.schemas import (
@@ -18,6 +21,17 @@ class {{ module.model_class }}Service:
         self.session = session
         self.repository = repository
 
+{% if pagination == "cursor" %}
+    async def list_page(self, *, cursor: str | None, limit: int) -> {{ module.model_class }}Page:
+        """The {{ module.plural_title.lower() }} after [cursor]; `next_cursor` is None on the last page."""
+        {{ module.package }} = await self.repository.list_after(decode_cursor(cursor), limit=limit + 1)
+        has_more = len({{ module.package }}) > limit
+        page_rows = {{ module.package }}[:limit]
+        return {{ module.model_class }}Page(
+            items=[{{ module.model_class }}Read.model_validate(item) for item in page_rows],
+            next_cursor=encode_cursor(page_rows[-1].id) if has_more else None,
+        )
+{% else %}
     async def list_page(self, *, offset: int, limit: int) -> {{ module.model_class }}Page:
         """One page of {{ module.plural_title.lower() }} and how many there are in total."""
         {{ module.package }} = await self.repository.list_page(offset=offset, limit=limit)
@@ -28,6 +42,7 @@ class {{ module.model_class }}Service:
             offset=offset,
             limit=limit,
         )
+{% endif %}
 
     async def get(self, {{ module.singular_snake }}_id: int) -> {{ module.model_class }}:
         """The {{ module.singular_snake.replace("_", " ") }}, or NotFoundError (404)."""

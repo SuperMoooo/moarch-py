@@ -18,6 +18,25 @@ async def test_create_rejects_an_empty_name(client: AsyncClient) -> None:
     assert response.status_code == 422
 
 
+{% if pagination == "cursor" %}
+async def test_list_pages_through_{{ module.package }}_with_the_cursor(client: AsyncClient) -> None:
+    for name in ("First", "Second", "Third"):
+        await client.post(URL, json={"name": name})
+
+    first = (await client.get(URL, params={"limit": 2})).json()
+    second = (await client.get(URL, params={"limit": 2, "cursor": first["next_cursor"]})).json()
+
+    assert [item["name"] for item in first["items"]] == ["First", "Second"]
+    assert [item["name"] for item in second["items"]] == ["Third"]
+    assert second["next_cursor"] is None
+
+
+async def test_list_refuses_a_cursor_it_did_not_hand_out(client: AsyncClient) -> None:
+    response = await client.get(URL, params={"cursor": "not-a-cursor"})
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "invalid_cursor"
+{% else %}
 async def test_list_pages_through_{{ module.package }}(client: AsyncClient) -> None:
     for name in ("First", "Second", "Third"):
         await client.post(URL, json={"name": name})
@@ -28,6 +47,7 @@ async def test_list_pages_through_{{ module.package }}(client: AsyncClient) -> N
     page = response.json()
     assert page["total"] == 3
     assert [item["name"] for item in page["items"]] == ["Second"]
+{% endif %}
 
 
 async def test_update_changes_only_the_fields_sent(client: AsyncClient) -> None:

@@ -11,12 +11,21 @@ async def test_the_list_serves_the_samples_with_the_mock_header(mock_client: Asy
     assert response.status_code == 200
     assert response.headers["X-Mock-Response"] == "true"
     page = response.json()
+{% if pagination == "cursor" %}
+    assert page["next_cursor"] is None
+{% else %}
     assert page["total"] == SAMPLE_COUNT
+{% endif %}
     assert [item["id"] for item in page["items"]] == list(range(1, SAMPLE_COUNT + 1))
 
 
 async def test_the_list_pages_through_the_samples(mock_client: AsyncClient) -> None:
+{% if pagination == "cursor" %}
+    first = (await mock_client.get(URL, params={"limit": 1})).json()
+    response = await mock_client.get(URL, params={"limit": 1, "cursor": first["next_cursor"]})
+{% else %}
     response = await mock_client.get(URL, params={"offset": 1, "limit": 1})
+{% endif %}
 
     assert [item["id"] for item in response.json()["items"]] == [2]
 
@@ -41,4 +50,8 @@ async def test_writes_answer_as_usual_but_keep_nothing(mock_client: AsyncClient)
     assert updated.json()["name"] == "Changed"
     assert deleted.status_code == 204
     assert after["name"] != "Changed"
+{% if pagination == "cursor" %}
+    assert len((await mock_client.get(URL)).json()["items"]) == SAMPLE_COUNT
+{% else %}
     assert (await mock_client.get(URL)).json()["total"] == SAMPLE_COUNT
+{% endif %}

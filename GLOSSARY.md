@@ -146,3 +146,8 @@ _Avoid_: Events, monitoring data, analytics
 The ID that ties together every log line, trace and task one request caused,
 taken from the caller when it sends a well-formed one.
 _Avoid_: Correlation ID, trace ID
+
+**Pagination style**:
+How a module's list endpoint hands out rows a page at a time: offset (numbered
+pages with a total) or cursor (an opaque `next_cursor`, for infinite scroll).
+_Avoid_: Paging mode, page type
