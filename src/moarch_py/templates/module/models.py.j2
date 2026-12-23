@@ -1,7 +1,7 @@
 from sqlalchemy import String
 from sqlalchemy.orm import Mapped, mapped_column
 
-from {{ name.package }}.db.base import Base, TimestampMixin
+from app.db.base import Base, TimestampMixin
 
 
 class {{ module.model_class }}(TimestampMixin, Base):

@@ -1,5 +1,5 @@
-from {{ name.package }}.db.repository import BaseRepository
-from {{ name.package }}.modules.{{ module.package }}.models import {{ module.model_class }}
+from app.db.repository import BaseRepository
+from app.modules.{{ module.package }}.models import {{ module.model_class }}
 
 # moarch:repository-imports
 

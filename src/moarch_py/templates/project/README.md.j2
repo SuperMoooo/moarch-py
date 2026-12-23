@@ -11,7 +11,7 @@ cp .env.example .env          # then fill it in
 {% if options.migrations %}
 uv run alembic upgrade head   # create the tables
 {% endif %}
-uv run fastapi dev src/{{ name.package }}/main.py
+uv run fastapi dev app/main.py
 ```
 
 Open http://localhost:8000/docs for the interactive API.
@@ -31,7 +31,7 @@ docker compose up --build
 | Run the tests | `uv run pytest` |
 | Format | `uv run ruff format .` |
 | Lint | `uv run ruff check .` |
-| Type-check | `uv run mypy src` |
+| Type-check | `uv run mypy app` |
 | Check module boundaries | `uv run lint-imports` |
 | Add a module | `moarch-py create module <name>` |
 | Add a model to a module | `moarch-py create model <module> <name>` |
@@ -46,7 +46,7 @@ docker compose up --build
 ## Layout
 
 ```
-src/{{ name.package }}/
+app/
 ├── main.py          app factory: settings, database, middleware, routers
 ├── core/            settings, logging, request IDs, errors
 ├── db/              Base, session, BaseRepository, the models registry

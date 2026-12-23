@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from moarch_py.naming import APP_PACKAGE
 from moarch_py.options import Broker, ProjectOptions
 from moarch_py.specs import AnchorInsert, ScaffoldSpec
 
@@ -51,7 +52,7 @@ def _insert(
 
 
 # ── shared files every option may add to ──────────────────────────────────
-_PKG = "src/{package}"
+_PKG = APP_PACKAGE
 _MAIN = f"{_PKG}/main.py"
 _CONFIG = f"{_PKG}/core/config.py"
 _ROUTER = f"{_PKG}/api/v1/router.py"
@@ -104,7 +105,7 @@ _INTEGRITY = _on("integrity")
 _MODERATION = _on("moderation")
 _PURCHASES = _on("purchases")
 
-_IMPORT = "from {{ name.package }}"
+_IMPORT = f"from {APP_PACKAGE}"
 
 OPTION_SPECS: tuple[ScaffoldSpec, ...] = (
     # ── Redis, shared by everything that keeps state across instances ──

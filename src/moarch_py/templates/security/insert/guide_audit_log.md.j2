@@ -4,7 +4,7 @@
 inside the unit of work it describes:
 
 ```python
-from {{ name.package }}.modules.audit.public import record_audit_event
+from app.modules.audit.public import record_audit_event
 
 await record_audit_event(
     self.session,

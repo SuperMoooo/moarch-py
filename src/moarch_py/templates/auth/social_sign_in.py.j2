@@ -7,14 +7,14 @@ import jwt
 from fastapi import Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from {{ name.package }}.core.errors import AppError, ConflictError
-from {{ name.package }}.db.session import SessionDep
-from {{ name.package }}.modules.users.dependencies import AuthPartsDep, AuthServiceDep
-from {{ name.package }}.modules.users.models import LinkedIdentity, User
-from {{ name.package }}.modules.users.parts import AuthEvent, AuthParts
-from {{ name.package }}.modules.users.repository import LinkedIdentityRepository, UserRepository
-from {{ name.package }}.modules.users.schemas import TokenPair
-from {{ name.package }}.modules.users.service import AuthService
+from app.core.errors import AppError, ConflictError
+from app.db.session import SessionDep
+from app.modules.users.dependencies import AuthPartsDep, AuthServiceDep
+from app.modules.users.models import LinkedIdentity, User
+from app.modules.users.parts import AuthEvent, AuthParts
+from app.modules.users.repository import LinkedIdentityRepository, UserRepository
+from app.modules.users.schemas import TokenPair
+from app.modules.users.service import AuthService
 
 
 class InvalidIdTokenError(AppError):

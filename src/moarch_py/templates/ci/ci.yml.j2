@@ -27,7 +27,7 @@ jobs:
       - name: Lint
         run: uv run ruff check .
       - name: Types
-        run: uv run mypy src
+        run: uv run mypy app
       - name: Module boundaries
         run: uv run lint-imports
       - name: Tests
@@ -44,7 +44,7 @@ jobs:
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: {{ name.package }}
+          POSTGRES_DB: {{ name.snake }}
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U postgres"
@@ -52,7 +52,7 @@ jobs:
 {% else %}
         image: mysql:8.4
         env:
-          MYSQL_DATABASE: {{ name.package }}
+          MYSQL_DATABASE: {{ name.snake }}
           MYSQL_USER: app
           MYSQL_PASSWORD: app
           MYSQL_ROOT_PASSWORD: root
@@ -62,7 +62,7 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 20
 {% endif %}
     env:
-      DATABASE_URL: {{ database.local_url(name.package) }}
+      DATABASE_URL: {{ database.local_url(name.snake) }}
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v6

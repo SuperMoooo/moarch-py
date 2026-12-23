@@ -16,7 +16,7 @@ Where things start in this project:
 
 | What happens | Starts at | Then |
 |---|---|---|
-| The app starts | `src/{{ name.package }}/main.py` → `create_app()` | reads `Settings`, configures logging, builds the engine and session factory, mounts `api/health.py` and `api/v1/router.py` |
+| The app starts | `app/main.py` → `create_app()` | reads `Settings`, configures logging, builds the engine and session factory, mounts `api/health.py` and `api/v1/router.py` |
 | A request arrives | the module's `router.py` | FastAPI validates the body into a schema → `dependencies.py` builds the service on a session → `service.py` applies the rules → `repository.py` queries → the service commits → the router returns a `Read` schema |
 | One module uses another | a function in the other module's `public.py` | it reads through that module's repository on the caller's session and returns a schema; `uv run lint-imports` checks no import goes past `public.py` |
 | Something fails | a service raises an `AppError` | `core/errors.py`'s handler turns it into `{"error": {...}}` with its status code; a schema mismatch and any `HTTPException` answer in the same shape (`validation_error` with a `fields` list, `http_<status>`) |
@@ -78,7 +78,7 @@ never guess an API.
 Give one small thing to try, so the explanation becomes something they saw:
 
 - send the request from `http://localhost:8000/docs` (Try it out) with
-  `uv run fastapi dev src/{{ name.package }}/main.py` running;
+  `uv run fastapi dev app/main.py` running;
 - set `DATABASE_ECHO=true` in `.env` and watch the SQL each request sends;
 - add `logger.info("creating order %s", data.name)` at a step and watch the console;
 - run one test with output: `uv run pytest tests/modules/orders -k create -s`;

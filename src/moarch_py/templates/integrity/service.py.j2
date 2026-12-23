@@ -3,11 +3,11 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from {{ name.package }}.core.config import Settings
-from {{ name.package }}.db.base import as_utc
-from {{ name.package }}.modules.integrity.models import IntegrityChallenge
-from {{ name.package }}.modules.integrity.repository import IntegrityChallengeRepository
-from {{ name.package }}.modules.integrity.verifiers import IntegrityVerifier
+from app.core.config import Settings
+from app.db.base import as_utc
+from app.modules.integrity.models import IntegrityChallenge
+from app.modules.integrity.repository import IntegrityChallengeRepository
+from app.modules.integrity.verifiers import IntegrityVerifier
 
 
 class IntegrityService:

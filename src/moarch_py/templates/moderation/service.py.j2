@@ -1,9 +1,9 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from {{ name.package }}.core.errors import AppError
-from {{ name.package }}.modules.moderation.models import Block, Report
-from {{ name.package }}.modules.moderation.repository import BlockRepository, ReportRepository
-from {{ name.package }}.modules.moderation.schemas import ReportRequest
+from app.core.errors import AppError
+from app.modules.moderation.models import Block, Report
+from app.modules.moderation.repository import BlockRepository, ReportRepository
+from app.modules.moderation.schemas import ReportRequest
 
 
 class SelfBlockError(AppError):

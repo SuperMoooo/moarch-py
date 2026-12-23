@@ -2,9 +2,9 @@ import contextvars
 
 from taskiq import TaskiqMessage
 
-from {{ name.package }}.core.request_id import current_request_id, request_id_scope
-from {{ name.package }}.worker.broker import CarryRequestId
-from {{ name.package }}.worker.tasks import log_message
+from app.core.request_id import current_request_id, request_id_scope
+from app.worker.broker import CarryRequestId
+from app.worker.tasks import log_message
 
 
 async def test_a_task_runs_when_it_is_sent() -> None:

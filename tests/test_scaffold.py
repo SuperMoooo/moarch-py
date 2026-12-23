@@ -97,7 +97,7 @@ def test_the_dockerfile_targets_the_project_python_and_uv(tmp_path: Path) -> Non
 
     assert "FROM python:3.12-slim AS builder" in dockerfile
     assert "ghcr.io/astral-sh/uv:0.12.11" in dockerfile
-    assert '"shop_api.main:app"' in dockerfile
+    assert '"app.main:app"' in dockerfile
     assert "USER app" in dockerfile
 
 
@@ -128,8 +128,8 @@ def test_the_security_guide_says_to_name_the_proxy_before_going_live(tmp_path: P
 def test_the_app_names_each_operation_after_its_function(tmp_path: Path) -> None:
     files = _plan(tmp_path)
 
-    assert "generate_unique_id_function=operation_id" in files["src/shop_api/main.py"]
-    assert "def operation_id(route: APIRoute) -> str:" in files["src/shop_api/main.py"]
+    assert "generate_unique_id_function=operation_id" in files["app/main.py"]
+    assert "def operation_id(route: APIRoute) -> str:" in files["app/main.py"]
 
 
 def test_the_project_tests_that_operation_ids_are_names_and_unique(tmp_path: Path) -> None:
@@ -141,7 +141,7 @@ def test_the_project_tests_that_operation_ids_are_names_and_unique(tmp_path: Pat
 
 def test_every_error_answers_in_the_one_error_shape(tmp_path: Path) -> None:
     files = _plan(tmp_path)
-    errors = files["src/shop_api/core/errors.py"]
+    errors = files["app/core/errors.py"]
 
     assert "app.add_exception_handler(RequestValidationError" in errors
     assert "app.add_exception_handler(StarletteHTTPException" in errors
@@ -189,15 +189,15 @@ def test_a_module_writes_every_layer_and_registers_at_both_anchors(tmp_path: Pat
 
     plan = plan_module(tmp_path, manifest, ModuleName.parse("order_items"))
 
-    module_dir = "src/shop_api/modules/order_items"
+    module_dir = "app/modules/order_items"
     for layer in ("public", "models", "schemas", "repository", "service", "dependencies", "router"):
         ast.parse(plan.files[f"{module_dir}/{layer}.py"])
     assert "tests/modules/order_items/test_order_items_api.py" in plan.files
     ast.parse(plan.files["tests/modules/order_items/test_order_items_public.py"])
-    router = plan.files["src/shop_api/api/v1/router.py"]
+    router = plan.files["app/api/v1/router.py"]
     assert "api_router.include_router(order_items_router)" in router
-    models = plan.files["src/shop_api/db/models.py"]
-    assert "from shop_api.modules.order_items.models import OrderItem" in models
+    models = plan.files["app/db/models.py"]
+    assert "from app.modules.order_items.models import OrderItem" in models
     assert '@router.get("/{order_item_id}")' in plan.files[f"{module_dir}/router.py"]
 
 
@@ -209,7 +209,7 @@ def test_public_hands_out_a_schema_and_never_the_model(tmp_path: Path) -> None:
     assert manifest is not None
 
     public = plan_module(tmp_path, manifest, ModuleName.parse("orders")).files[
-        "src/shop_api/modules/orders/public.py"
+        "app/modules/orders/public.py"
     ]
 
     assert '__all__ = ["OrderRead", "find_order"]' in public
@@ -227,10 +227,10 @@ def test_a_module_can_answer_from_mocks_when_no_data_exists(tmp_path: Path) -> N
 
     files = plan_module(tmp_path, manifest, ModuleName.parse("orders")).files
 
-    mocks = files["src/shop_api/modules/orders/mocks.py"]
+    mocks = files["app/modules/orders/mocks.py"]
     assert "class OrderMockService(OrderService):" in mocks
     assert "def sample_orders() -> list[Order]:" in mocks
-    dependencies = files["src/shop_api/modules/orders/dependencies.py"]
+    dependencies = files["app/modules/orders/dependencies.py"]
     assert "if settings.mock_responses:\n        return OrderMockService()" in dependencies
     ast.parse(files["tests/modules/orders/test_orders_mocks.py"])
 
@@ -247,19 +247,19 @@ def _module_files(root: Path, pagination: Pagination | None = None) -> dict[str,
 def test_a_module_pages_by_offset_unless_told_otherwise(tmp_path: Path) -> None:
     files = _module_files(tmp_path)
 
-    router = files["src/shop_api/modules/orders/router.py"]
+    router = files["app/modules/orders/router.py"]
     assert "offset: Annotated[int, Query(ge=0)] = 0," in router
-    assert "total: int" in files["src/shop_api/modules/orders/schemas.py"]
-    assert "pagination" not in files["src/shop_api/modules/orders/service.py"]
+    assert "total: int" in files["app/modules/orders/schemas.py"]
+    assert "pagination" not in files["app/modules/orders/service.py"]
 
 
 @pytest.mark.parametrize(
     "path",
     [
-        "src/shop_api/modules/orders/router.py",
-        "src/shop_api/modules/orders/schemas.py",
-        "src/shop_api/modules/orders/service.py",
-        "src/shop_api/modules/orders/mocks.py",
+        "app/modules/orders/router.py",
+        "app/modules/orders/schemas.py",
+        "app/modules/orders/service.py",
+        "app/modules/orders/mocks.py",
         "tests/modules/orders/test_orders_api.py",
         "tests/modules/orders/test_orders_mocks.py",
     ],
@@ -271,13 +271,13 @@ def test_a_cursor_module_renders_valid_python(tmp_path: Path, path: str) -> None
 def test_a_cursor_module_hands_out_next_cursor_instead_of_a_total(tmp_path: Path) -> None:
     files = _module_files(tmp_path, Pagination.CURSOR)
 
-    router = files["src/shop_api/modules/orders/router.py"]
+    router = files["app/modules/orders/router.py"]
     assert "cursor: Annotated[str | None, Query(max_length=200)] = None," in router
     assert "offset" not in router
-    schemas = files["src/shop_api/modules/orders/schemas.py"]
+    schemas = files["app/modules/orders/schemas.py"]
     assert "next_cursor: str | None" in schemas
     assert "total: int" not in schemas
-    service = files["src/shop_api/modules/orders/service.py"]
+    service = files["app/modules/orders/service.py"]
     assert "self.repository.list_after(decode_cursor(cursor), limit=limit + 1)" in service
 
 
@@ -294,7 +294,7 @@ def test_a_project_recorded_as_cursor_gives_its_modules_cursors(tmp_path: Path) 
 
     files = plan_module(tmp_path, loaded, ModuleName.parse("orders")).files
 
-    assert "next_cursor" in files["src/shop_api/modules/orders/schemas.py"]
+    assert "next_cursor" in files["app/modules/orders/schemas.py"]
 
 
 def test_a_manifest_from_before_pagination_pages_by_offset(tmp_path: Path) -> None:
@@ -313,12 +313,9 @@ def test_a_manifest_from_before_pagination_pages_by_offset(tmp_path: Path) -> No
 def test_every_project_gets_the_cursor_helpers_and_both_repository_reads(tmp_path: Path) -> None:
     files = _plan(tmp_path)
 
-    assert (
-        "def decode_cursor(cursor: str | None) -> int | None:"
-        in files["src/shop_api/core/pagination.py"]
-    )
-    assert "class InvalidCursorError(AppError):" in files["src/shop_api/core/errors.py"]
-    repository = files["src/shop_api/db/repository.py"]
+    assert "def decode_cursor(cursor: str | None) -> int | None:" in files["app/core/pagination.py"]
+    assert "class InvalidCursorError(AppError):" in files["app/core/errors.py"]
+    repository = files["app/db/repository.py"]
     assert "async def list_page(" in repository
     assert "async def list_after(" in repository
     assert "tests/test_pagination.py" in files
@@ -327,7 +324,7 @@ def test_every_project_gets_the_cursor_helpers_and_both_repository_reads(tmp_pat
 def test_mock_responses_are_off_by_default_and_refused_in_production(tmp_path: Path) -> None:
     files = _plan(tmp_path)
 
-    config = files["src/shop_api/core/config.py"]
+    config = files["app/core/config.py"]
     assert "mock_responses: bool = False" in config
     assert "if self.mock_responses and self.is_production:" in config
     assert "MOCK_RESPONSES=false" in files[".env.example"]
@@ -343,12 +340,33 @@ def test_the_import_contract_covers_every_module_without_listing_them() -> None:
     pyproject = tomllib.loads(build_pyproject(None, options, python_version="3.12"))
 
     import_linter = pyproject["tool"]["importlinter"]
-    assert import_linter["root_packages"] == ["shop_api"]
+    assert import_linter["root_packages"] == ["app"]
     (contract,) = import_linter["contracts"]
     assert contract["type"] == "independence"
-    assert contract["modules"] == ["shop_api.modules.*"]
-    assert contract["ignored_imports"] == ["shop_api.modules.** -> shop_api.modules.*.public"]
+    assert contract["modules"] == ["app.modules.*"]
+    assert contract["ignored_imports"] == ["app.modules.** -> app.modules.*.public"]
     assert contract["unmatched_ignored_imports_alerting"] == "none"
+
+
+def test_the_wheel_packages_app_whatever_the_project_is_called() -> None:
+    import tomllib
+
+    from moarch_py.pyproject_file import build_pyproject
+
+    options = ProjectOptions.with_defaults(NAME, Database.POSTGRES)
+    pyproject = tomllib.loads(build_pyproject(None, options, python_version="3.12"))
+
+    assert pyproject["tool"]["hatch"]["build"]["targets"]["wheel"]["packages"] == ["app"]
+
+
+def test_every_generated_python_file_lives_in_app_or_tests(tmp_path: Path) -> None:
+    plan, _ = plan_project(
+        tmp_path, ProjectOptions.with_defaults(NAME, Database.POSTGRES), uv_version=None
+    )
+
+    python_files = [path for path in plan.files if path.endswith(".py")]
+    assert python_files
+    assert all(path.startswith(("app/", "tests/", "migrations/")) for path in python_files)
 
 
 def test_ci_and_pre_commit_check_the_module_boundaries(tmp_path: Path) -> None:
@@ -382,6 +400,20 @@ def test_a_0_1_0_manifest_with_features_still_loads_its_modules(tmp_path: Path) 
     assert "modules:" in manifest.render()
 
 
+def test_a_manifest_from_before_1_0_reads_its_package_as_the_name(tmp_path: Path) -> None:
+    from moarch_py.manifest import ProjectManifest
+
+    (tmp_path / ".moarch-py.yaml").write_text(
+        "version: 0.6.0\npackage: shop_api\ndatabase: postgres\n", encoding="utf-8"
+    )
+
+    manifest = ProjectManifest.load(tmp_path)
+
+    assert manifest is not None
+    assert manifest.name == "shop_api"
+    assert "name: shop_api" in manifest.render()
+
+
 def _write_project_with_orders(root: Path) -> None:
     """A project on disk with the orders module written, as `create module` leaves it."""
     from moarch_py.manifest import ProjectManifest
@@ -403,7 +435,7 @@ def test_a_model_joins_its_module_files_at_their_anchors(tmp_path: Path) -> None
 
     plan = plan_model(tmp_path, manifest, "orders", ModelName.parse("order_lines"))
 
-    module_dir = "src/shop_api/modules/orders"
+    module_dir = "app/modules/orders"
     for layer in ("models", "schemas", "repository"):
         source = plan.files[f"{module_dir}/{layer}.py"]
         ast.parse(source)
@@ -412,10 +444,10 @@ def test_a_model_joins_its_module_files_at_their_anchors(tmp_path: Path) -> None
     assert '__tablename__ = "order_lines"' in plan.files[f"{module_dir}/models.py"]
     assert "class OrderLineRead(BaseModel):" in plan.files[f"{module_dir}/schemas.py"]
     repository = plan.files[f"{module_dir}/repository.py"]
-    assert "from shop_api.modules.orders.models import OrderLine\n" in repository
+    assert "from app.modules.orders.models import OrderLine\n" in repository
     assert "class OrderLineRepository(BaseRepository[OrderLine]):" in repository
-    registry = plan.files["src/shop_api/db/models.py"]
-    assert "from shop_api.modules.orders.models import OrderLine  # noqa: F401" in registry
+    registry = plan.files["app/db/models.py"]
+    assert "from app.modules.orders.models import OrderLine  # noqa: F401" in registry
     ast.parse(plan.files["tests/modules/orders/test_order_lines_repository.py"])
     assert plan.edits == set(plan.files) - {"tests/modules/orders/test_order_lines_repository.py"}
 
@@ -453,7 +485,7 @@ def test_a_module_without_the_anchor_gets_the_snippet_to_paste(tmp_path: Path) -
     from moarch_py.scaffold import plan_model
 
     _write_project_with_orders(tmp_path)
-    models_path = tmp_path / "src/shop_api/modules/orders/models.py"
+    models_path = tmp_path / "app/modules/orders/models.py"
     models_path.write_text(
         models_path.read_text(encoding="utf-8").replace("# moarch:module-models", ""),
         encoding="utf-8",

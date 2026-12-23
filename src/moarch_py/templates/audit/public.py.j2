@@ -1,8 +1,8 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from {{ name.package }}.modules.audit.models import AuditEvent
-from {{ name.package }}.modules.audit.repository import AuditEventRepository
-from {{ name.package }}.modules.audit.schemas import AuditEventRead
+from app.modules.audit.models import AuditEvent
+from app.modules.audit.repository import AuditEventRepository
+from app.modules.audit.schemas import AuditEventRead
 
 __all__ = ["AuditEventRead", "list_audit_events", "record_audit_event"]
 

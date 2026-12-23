@@ -3,9 +3,9 @@ from typing import Annotated
 from fastapi import APIRouter, Query, status
 from fastapi.responses import HTMLResponse
 
-from {{ name.package }}.modules.users.dependencies import SignedInUserDep
-from {{ name.package }}.modules.users.email_flows import EmailFlowsDep
-from {{ name.package }}.modules.users.schemas import PasswordForgotRequest, PasswordResetRequest
+from app.modules.users.dependencies import SignedInUserDep
+from app.modules.users.email_flows import EmailFlowsDep
+from app.modules.users.schemas import PasswordForgotRequest, PasswordResetRequest
 
 router = APIRouter()
 

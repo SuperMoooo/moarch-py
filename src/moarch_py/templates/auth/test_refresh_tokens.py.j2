@@ -4,8 +4,8 @@ from httpx import AsyncClient
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from {{ name.package }}.modules.users.models import RefreshToken
-from {{ name.package }}.modules.users.public import purge_expired_refresh_tokens
+from app.modules.users.models import RefreshToken
+from app.modules.users.public import purge_expired_refresh_tokens
 
 URL = "/api/v1/auth"
 CREDENTIALS = {"email": "cy@example.com", "password": "a long enough password"}

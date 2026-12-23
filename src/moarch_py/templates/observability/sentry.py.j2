@@ -1,6 +1,6 @@
 import sentry_sdk
 
-from {{ name.package }}.core.config import Settings
+from app.core.config import Settings
 
 
 def configure_sentry(settings: Settings) -> None:

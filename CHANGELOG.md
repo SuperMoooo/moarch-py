@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.0.0 — 23/12/2026
+
+Generated code moves from `src/<name>/` to `app/` (docs/adr/0010).
+
+- **One layout: `app/`.** `init` writes the code to `app/` and every import
+  reads `from app...`, whatever the project is called; `uvicorn
+  app.main:app`, `fastapi dev app/main.py` and `mypy app` replace their
+  `src/<name>` forms. `pyproject.toml` names `app` as the wheel's package and
+  as import-linter's root package. The project's name still names the
+  distribution, the database and the docs.
+- **`create module`, `create model`, `update` and `doctor` look in `app/`.**
+  `doctor` reports a project still on `src/<name>/` and lists the steps to
+  move it: move the folder, rename the imports, point `pyproject.toml`,
+  Alembic, Docker and CI at `app`.
+- **`.moarch-py.yaml` records `name`** (the project's name in snake case)
+  instead of `package`; a manifest from before 1.0.0 is read the same way.
+
 ## 0.6.0 — 22/12/2026
 
 Cursor pagination, and four fixes found scaffolding into an existing

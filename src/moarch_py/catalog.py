@@ -8,6 +8,7 @@ from the project's options whether the file belongs.
 
 from __future__ import annotations
 
+from moarch_py.naming import APP_PACKAGE
 from moarch_py.option_catalog import OPTION_INSERTS, OPTION_SPECS
 from moarch_py.options import ProjectOptions
 from moarch_py.specs import AnchorInsert, ScaffoldSpec
@@ -90,7 +91,7 @@ def _skill_context(slug: str, description: str) -> dict[str, str]:
     return {"skill_name": f"moarch-{slug}", "skill_description": description}
 
 
-_PKG = "src/{package}"
+_PKG = APP_PACKAGE
 
 _BASE: tuple[ScaffoldSpec, ...] = (
     # ── project root ──────────────────────────────────────────────────────

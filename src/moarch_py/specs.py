@@ -28,7 +28,7 @@ class ScaffoldSpec:
     """The name `moarch-py update <slug>` takes; unique across the catalog."""
 
     path: str
-    """The project-relative path; `{package}` is replaced by the package name."""
+    """The project-relative path."""
 
     template: str
     """The template under `moarch_py/templates/`."""
@@ -40,10 +40,6 @@ class ScaffoldSpec:
 
     extra: dict[str, str] = field(default_factory=dict)
     """Template variables only this file needs (a skill's name and description)."""
-
-    def path_for(self, package: str) -> str:
-        """The path in a project whose package is [package]."""
-        return self.path.format(package=package)
 
 
 @dataclass(frozen=True)
@@ -62,7 +58,3 @@ class AnchorInsert:
     when: Callable[[ProjectOptions], bool]
     template: str | None = None
     text: str | None = None
-
-    def path_for(self, package: str) -> str:
-        """The target's path in a project whose package is [package]."""
-        return self.path.format(package=package)

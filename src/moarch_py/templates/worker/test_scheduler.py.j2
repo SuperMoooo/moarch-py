@@ -1,6 +1,6 @@
 from taskiq.schedule_sources import LabelScheduleSource
 
-from {{ name.package }}.worker.scheduler import scheduler
+from app.worker.scheduler import scheduler
 
 
 def test_the_scheduler_reads_the_tasks_schedules() -> None:

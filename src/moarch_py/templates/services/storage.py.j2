@@ -5,7 +5,7 @@ import obstore
 from fastapi import Depends, Request
 from obstore.store import LocalStore, S3Store
 
-from {{ name.package }}.core.config import Settings
+from app.core.config import Settings
 
 
 class FileStorage:

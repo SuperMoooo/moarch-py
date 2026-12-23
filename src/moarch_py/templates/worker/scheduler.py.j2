@@ -1,6 +1,6 @@
 from taskiq import TaskiqScheduler
 from taskiq.schedule_sources import LabelScheduleSource
 
-from {{ name.package }}.worker.broker import broker
+from app.worker.broker import broker
 
 scheduler = TaskiqScheduler(broker, sources=[LabelScheduleSource(broker)])

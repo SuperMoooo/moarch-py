@@ -2,8 +2,8 @@ from collections.abc import Sequence
 
 from sqlalchemy import delete, select
 
-from {{ name.package }}.db.repository import BaseRepository
-from {{ name.package }}.modules.users.models import DeviceToken, User
+from app.db.repository import BaseRepository
+from app.modules.users.models import DeviceToken, User
 
 # moarch:repository-imports
 

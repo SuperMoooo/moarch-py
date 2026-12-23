@@ -1,7 +1,7 @@
 from fastapi import APIRouter
 
-from {{ name.package }}.modules.integrity.dependencies import IntegrityServiceDep
-from {{ name.package }}.modules.integrity.schemas import ChallengeRead, Verdict, VerifyRequest
+from app.modules.integrity.dependencies import IntegrityServiceDep
+from app.modules.integrity.schemas import ChallengeRead, Verdict, VerifyRequest
 
 router = APIRouter(prefix="/integrity", tags=["Integrity"])
 

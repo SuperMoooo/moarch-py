@@ -8,7 +8,7 @@ def test_every_spelling_of_a_project_name_gives_the_same_forms(typed: str) -> No
     name = ProjectName.parse(typed)
 
     assert name.distribution == "shop-api"
-    assert name.package == "shop_api"
+    assert name.snake == "shop_api"
     assert name.title == "Shop API"
 
 

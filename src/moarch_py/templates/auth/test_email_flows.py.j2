@@ -2,7 +2,7 @@ import re
 
 from httpx import AsyncClient
 
-from {{ name.package }}.services.email import OutboxEmailSender
+from app.services.email import OutboxEmailSender
 
 URL = "/api/v1/auth"
 CREDENTIALS = {"email": "gus@example.com", "password": "a long enough password"}

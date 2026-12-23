@@ -2,8 +2,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, status
 
-from {{ name.package }}.modules.{{ module.package }}.dependencies import {{ module.model_class }}ServiceDep
-from {{ name.package }}.modules.{{ module.package }}.schemas import (
+from app.modules.{{ module.package }}.dependencies import {{ module.model_class }}ServiceDep
+from app.modules.{{ module.package }}.schemas import (
     {{ module.model_class }}Create,
     {{ module.model_class }}Page,
     {{ module.model_class }}Read,

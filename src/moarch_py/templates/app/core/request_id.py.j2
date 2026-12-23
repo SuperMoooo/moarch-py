@@ -20,7 +20,7 @@ _UNLOGGED_PATH_PREFIXES = ("/health", "/metrics")
 
 _current_request_id: ContextVar[str | None] = ContextVar("request_id", default=None)
 
-access_logger = logging.getLogger("{{ name.package }}.access")
+access_logger = logging.getLogger("app.access")
 
 
 def new_request_id() -> str:

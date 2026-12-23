@@ -12,6 +12,7 @@ from pathlib import Path
 import tomlkit
 from tomlkit.items import Table
 
+from moarch_py.naming import APP_PACKAGE
 from moarch_py.options import ProjectOptions
 
 
@@ -53,8 +54,8 @@ def build_pyproject(
     else:
         project.setdefault("dependencies", [])
 
-    # A built package (not a loose script) so `src/<package>` imports the same
-    # way in the app, the tests and the Docker image.
+    # A built package (not a loose script) so `app` imports the same way in
+    # the app, the tests, Alembic and the Docker image.
     build_system = tomlkit.table()
     build_system["requires"] = ["hatchling"]
     build_system["build-backend"] = "hatchling.build"
@@ -62,22 +63,36 @@ def build_pyproject(
 
     tool = _table(document, "tool")
     _drop_uv_script_mode(tool)
+    tool["hatch"] = _hatch_config()
     tool["ruff"] = _ruff_config(python_version)
     tool["mypy"] = _mypy_config(python_version)
     pytest_table = _table(tool, "pytest")
     pytest_table["ini_options"] = _pytest_config()
-    tool["importlinter"] = _import_linter_config(options.name.package)
+    tool["importlinter"] = _import_linter_config(APP_PACKAGE)
     return tomlkit.dumps(document)
 
 
 def _drop_uv_script_mode(tool: Table) -> None:
-    """Drops `uv init`'s `[tool.uv] package = false`: with it, `src/<package>` never imports."""
+    """Drops `uv init`'s `[tool.uv] package = false`: with it, `app` never imports."""
     uv_settings = tool.get("uv")
     if not isinstance(uv_settings, Table) or uv_settings.get("package") is not False:
         return
     del uv_settings["package"]
     if not uv_settings:
         del tool["uv"]
+
+
+def _hatch_config() -> Table:
+    """Names `app` as the wheel's package: hatchling would look for one named after the project."""
+    wheel = tomlkit.table()
+    wheel["packages"] = [APP_PACKAGE]
+    targets = tomlkit.table(is_super_table=True)
+    targets["wheel"] = wheel
+    build = tomlkit.table(is_super_table=True)
+    build["targets"] = targets
+    hatch = tomlkit.table(is_super_table=True)
+    hatch["build"] = build
+    return hatch
 
 
 def _ruff_config(python_version: str) -> Table:

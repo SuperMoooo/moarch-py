@@ -13,9 +13,9 @@ from redis.asyncio import Redis
 from taskiq_redis import ListQueueBroker
 {% endif %}
 
-from {{ name.package }}.core.config import Environment, Settings, get_settings
-from {{ name.package }}.core.logging import configure_logging
-from {{ name.package }}.core.request_id import current_request_id, new_request_id, set_request_id
+from app.core.config import Environment, Settings, get_settings
+from app.core.logging import configure_logging
+from app.core.request_id import current_request_id, new_request_id, set_request_id
 
 # moarch:broker-imports
 

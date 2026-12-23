@@ -7,6 +7,6 @@ A task with a schedule label runs at fixed times (cron, UTC):
 async def purge_old_rows() -> None: ...
 ```
 
-The `scheduler` process (`uv run taskiq scheduler {{ name.package }}.worker.scheduler:scheduler
-{{ name.package }}.worker.tasks`) sends it to the broker at those times; the worker runs it.
+The `scheduler` process (`uv run taskiq scheduler app.worker.scheduler:scheduler
+app.worker.tasks`) sends it to the broker at those times; the worker runs it.
 Run exactly one scheduler.

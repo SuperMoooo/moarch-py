@@ -2,10 +2,10 @@ import fakeredis
 import pytest
 from httpx import AsyncClient
 
-from {{ name.package }}.core.config import Settings
-from {{ name.package }}.realtime import identity
-from {{ name.package }}.realtime.broadcaster import EVERYONE, Broadcaster
-from {{ name.package }}.realtime.events import format_event, stream
+from app.core.config import Settings
+from app.realtime import identity
+from app.realtime.broadcaster import EVERYONE, Broadcaster
+from app.realtime.events import format_event, stream
 
 
 class _ConnectedRequest:

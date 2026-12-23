@@ -1,7 +1,7 @@
 """The names a project or a module is known by in each place it appears.
 
 One input (`my-api`, `orders`) becomes a distribution name for `pyproject.toml`,
-a Python package name for `src/`, a class name, a table name and a URL path.
+a snake-case identifier, a class name, a table name and a URL path.
 Deriving all of them in one place keeps a module called `order_items` from
 being `OrderItem` in the model but `Orderitems` in the router.
 """
@@ -11,6 +11,9 @@ from __future__ import annotations
 import keyword
 import re
 from dataclasses import dataclass
+
+APP_PACKAGE = "app"
+"""Every generated project's import package, and the folder it lives in."""
 
 # A name must start with a letter and may then mix letters, digits, `-`, `_`
 # and spaces; anything else (a dot, a slash) would make an invalid package.
@@ -69,13 +72,13 @@ def _ensure_identifier(identifier: str, raw_name: str) -> str:
 
 @dataclass(frozen=True)
 class ProjectName:
-    """A project's name in each form `pyproject.toml`, `src/` and docs need."""
+    """A project's name in each form `pyproject.toml`, its database and docs need."""
 
     distribution: str
     """`my-api`: the name in `pyproject.toml` and on PyPI."""
 
-    package: str
-    """`my_api`: the import name, and the folder under `src/`."""
+    snake: str
+    """`my_api`: the name as an identifier, used to name the database."""
 
     title: str
     """`My API`: the human name in the README and the OpenAPI docs."""
@@ -84,10 +87,10 @@ class ProjectName:
     def parse(cls, raw_name: str) -> ProjectName:
         """Builds every form of the project name from what the user typed."""
         words = _words(raw_name)
-        package = _ensure_identifier("_".join(words), raw_name)
+        snake = _ensure_identifier("_".join(words), raw_name)
         return cls(
             distribution="-".join(words),
-            package=package,
+            snake=snake,
             title=" ".join(_title_word(word) for word in words),
         )
 

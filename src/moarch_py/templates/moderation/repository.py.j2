@@ -1,7 +1,7 @@
 from sqlalchemy import delete, or_, select
 
-from {{ name.package }}.db.repository import BaseRepository
-from {{ name.package }}.modules.moderation.models import Block, Report
+from app.db.repository import BaseRepository
+from app.modules.moderation.models import Block, Report
 
 
 class ReportRepository(BaseRepository[Report]):

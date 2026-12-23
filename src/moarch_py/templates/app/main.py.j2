@@ -6,13 +6,13 @@ from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.routing import APIRoute
 
-from {{ name.package }}.api.health import router as health_router
-from {{ name.package }}.api.v1.router import api_router as api_v1_router
-from {{ name.package }}.core.config import Settings, get_settings
-from {{ name.package }}.core.errors import register_error_handlers
-from {{ name.package }}.core.logging import configure_logging
-from {{ name.package }}.core.request_id import REQUEST_ID_HEADER, RequestIdMiddleware
-from {{ name.package }}.db.session import create_engine, create_session_factory
+from app.api.health import router as health_router
+from app.api.v1.router import api_router as api_v1_router
+from app.core.config import Settings, get_settings
+from app.core.errors import register_error_handlers
+from app.core.logging import configure_logging
+from app.core.request_id import REQUEST_ID_HEADER, RequestIdMiddleware
+from app.db.session import create_engine, create_session_factory
 
 # moarch:main-imports
 

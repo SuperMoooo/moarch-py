@@ -7,8 +7,8 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import FastAPI
 from httpx import AsyncClient
 
-from {{ name.package }}.modules.users.apple_sign_in import APPLE_ISSUERS, get_apple_verifier
-from {{ name.package }}.modules.users.social_sign_in import IdTokenVerifier
+from app.modules.users.apple_sign_in import APPLE_ISSUERS, get_apple_verifier
+from app.modules.users.social_sign_in import IdTokenVerifier
 
 URL = "/api/v1/auth/apple"
 BUNDLE_ID = "com.example.app"

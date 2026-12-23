@@ -6,14 +6,14 @@ from datetime import UTC, datetime, timedelta
 from fastapi import status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from {{ name.package }}.core.config import Settings
-from {{ name.package }}.core.errors import AppError
-from {{ name.package }}.db.base import as_utc
-from {{ name.package }}.modules.users.models import RefreshToken
-from {{ name.package }}.modules.users.parts import AuthEvent, AuthParts
-from {{ name.package }}.modules.users.repository import RefreshTokenRepository
-from {{ name.package }}.modules.users.schemas import TokenPair
-from {{ name.package }}.modules.users.tokens import create_access_token
+from app.core.config import Settings
+from app.core.errors import AppError
+from app.db.base import as_utc
+from app.modules.users.models import RefreshToken
+from app.modules.users.parts import AuthEvent, AuthParts
+from app.modules.users.repository import RefreshTokenRepository
+from app.modules.users.schemas import TokenPair
+from app.modules.users.tokens import create_access_token
 
 
 class RefreshTokenRejectedError(AppError):

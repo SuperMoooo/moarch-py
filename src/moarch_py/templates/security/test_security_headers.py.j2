@@ -2,7 +2,7 @@ import pytest
 from httpx import AsyncClient
 from pydantic import ValidationError
 
-from {{ name.package }}.core.config import Environment, Settings
+from app.core.config import Environment, Settings
 
 
 async def test_every_response_carries_the_security_headers(client: AsyncClient) -> None:

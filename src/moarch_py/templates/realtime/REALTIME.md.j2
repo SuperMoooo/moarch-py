@@ -4,7 +4,7 @@ Messages pushed to connected clients. Anything can send one, on any instance
 of the API or in the worker, through the broadcaster (Redis pub/sub):
 
 ```python
-from {{ name.package }}.realtime.broadcaster import EVERYONE, BroadcasterDep, user_topic
+from app.realtime.broadcaster import EVERYONE, BroadcasterDep, user_topic
 
 
 @router.post("/orders/{order_id}/ship")

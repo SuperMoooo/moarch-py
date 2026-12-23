@@ -1,7 +1,7 @@
 from sqlalchemy import select
 
-from {{ name.package }}.db.repository import BaseRepository
-from {{ name.package }}.modules.integrity.models import IntegrityChallenge
+from app.db.repository import BaseRepository
+from app.modules.integrity.models import IntegrityChallenge
 
 
 class IntegrityChallengeRepository(BaseRepository[IntegrityChallenge]):

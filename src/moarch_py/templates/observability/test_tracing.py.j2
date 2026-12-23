@@ -2,7 +2,7 @@ import logging
 
 from opentelemetry.sdk.trace import TracerProvider
 
-from {{ name.package }}.core.tracing import add_trace_ids
+from app.core.tracing import add_trace_ids
 
 
 def test_a_line_written_inside_a_span_carries_its_trace() -> None:

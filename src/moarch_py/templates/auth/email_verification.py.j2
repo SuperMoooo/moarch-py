@@ -3,12 +3,12 @@ import logging
 import secrets
 from datetime import UTC, datetime, timedelta
 
-from {{ name.package }}.core.config import Settings
-from {{ name.package }}.core.errors import AppError
-from {{ name.package }}.db.base import as_utc
-from {{ name.package }}.modules.users.models import EmailCode, User
-from {{ name.package }}.modules.users.repository import EmailCodeRepository
-from {{ name.package }}.services.email import EmailSender, OutgoingEmail
+from app.core.config import Settings
+from app.core.errors import AppError
+from app.db.base import as_utc
+from app.modules.users.models import EmailCode, User
+from app.modules.users.repository import EmailCodeRepository
+from app.services.email import EmailSender, OutgoingEmail
 
 logger = logging.getLogger(__name__)
 

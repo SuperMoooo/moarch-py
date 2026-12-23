@@ -2,7 +2,7 @@ from typing import Annotated, Self
 
 from pydantic import AfterValidator, BaseModel, EmailStr, Field
 
-from {{ name.package }}.modules.users.models import User
+from app.modules.users.models import User
 
 
 def _lower_case(email: str) -> str:

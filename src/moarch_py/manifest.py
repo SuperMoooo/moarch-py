@@ -44,8 +44,8 @@ class ProjectManifest:
     generated_at: str
     """When the manifest was last written, ISO 8601 in UTC."""
 
-    package: str
-    """The project's Python package under `src/`, so commands need not guess it."""
+    name: str
+    """The project's name in snake case (`my_api`); its other forms derive from it."""
 
     database: str
     broker: str = "none"
@@ -65,14 +65,14 @@ class ProjectManifest:
 
     @classmethod
     def new(
-        cls, *, package: str, database: str, broker: str, pagination: str, stack: list[str]
+        cls, *, name: str, database: str, broker: str, pagination: str, stack: list[str]
     ) -> ProjectManifest:
         """A manifest for a project `init` is generating now."""
         return cls(
             version=__version__,
             generated_with=__version__,
             generated_at=_now(),
-            package=package,
+            name=name,
             database=database,
             broker=broker,
             pagination=pagination,
@@ -90,7 +90,8 @@ class ProjectManifest:
             version=str(data.get("version", "")),
             generated_with=str(data.get("generated_with", data.get("version", ""))),
             generated_at=str(data.get("generated_at", "")),
-            package=str(data["package"]),
+            # Before 1.0.0 the key was `package`, the import name under src/.
+            name=str(data.get("name", data.get("package", ""))),
             database=str(data.get("database", "")),
             broker=str(data.get("broker", "none")),
             pagination=str(data.get("pagination", "offset")),
@@ -119,7 +120,7 @@ class ProjectManifest:
                 "version": self.version,
                 "generated_with": self.generated_with,
                 "generated_at": self.generated_at,
-                "package": self.package,
+                "name": self.name,
                 "database": self.database,
                 "broker": self.broker,
                 "pagination": self.pagination,

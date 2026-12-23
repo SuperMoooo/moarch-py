@@ -4,11 +4,11 @@ from typing import Annotated
 from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from {{ name.package }}.core.config import Settings
-from {{ name.package }}.core.errors import PermissionDeniedError
-from {{ name.package }}.db.session import SessionDep
-from {{ name.package }}.modules.users.dependencies import AuthPartsDep, CurrentUser
-from {{ name.package }}.modules.users.email_verification import (
+from app.core.config import Settings
+from app.core.errors import PermissionDeniedError
+from app.db.session import SessionDep
+from app.modules.users.dependencies import AuthPartsDep, CurrentUser
+from app.modules.users.email_verification import (
     RESET_PASSWORD,
     VERIFY_EMAIL,
     EmailCodes,
@@ -16,12 +16,12 @@ from {{ name.package }}.modules.users.email_verification import (
     InvalidEmailCodeError,
     send_quietly,
 )
-from {{ name.package }}.modules.users.models import User
-from {{ name.package }}.modules.users.parts import AuthEvent, AuthParts
-from {{ name.package }}.modules.users.passwords import check_password_policy, hash_password
-from {{ name.package }}.modules.users.repository import EmailCodeRepository, UserRepository
-from {{ name.package }}.modules.users.schemas import SignedInUser
-from {{ name.package }}.services.email import EmailSender, OutgoingEmail
+from app.modules.users.models import User
+from app.modules.users.parts import AuthEvent, AuthParts
+from app.modules.users.passwords import check_password_policy, hash_password
+from app.modules.users.repository import EmailCodeRepository, UserRepository
+from app.modules.users.schemas import SignedInUser
+from app.services.email import EmailSender, OutgoingEmail
 
 
 class EmailNotVerifiedError(PermissionDeniedError):

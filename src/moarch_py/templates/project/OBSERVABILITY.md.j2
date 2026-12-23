@@ -35,7 +35,7 @@ logger.info("Order placed", extra={"order_id": order.id})
   ready for Loki, CloudWatch or Datadog.
 
 Each request also writes one line of its own, from the
-`{{ name.package }}.access` logger: method, path, status and duration in
+`app.access` logger: method, path, status and duration in
 milliseconds. `/health` and `/metrics` are left out; probes would bury real traffic.
 
 Never log passwords, tokens or personal details: log lines are kept for a long

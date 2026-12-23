@@ -1,4 +1,4 @@
-from {{ name.package }}.services.email import OutboxEmailSender, OutgoingEmail, build_message
+from app.services.email import OutboxEmailSender, OutgoingEmail, build_message
 
 
 def test_the_message_has_its_headers_and_text() -> None:

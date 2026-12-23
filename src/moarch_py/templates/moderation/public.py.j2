@@ -1,6 +1,6 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from {{ name.package }}.modules.moderation.repository import BlockRepository
+from app.modules.moderation.repository import BlockRepository
 
 __all__ = ["blocked_user_ids", "is_blocked_between"]
 

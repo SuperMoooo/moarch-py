@@ -25,7 +25,7 @@ moarch-py init shop-api            # wizard: database + what to generate
 cd shop-api
 docker compose up -d db
 uv run alembic upgrade head
-uv run fastapi dev src/shop_api/main.py      # http://localhost:8000/docs
+uv run fastapi dev app/main.py      # http://localhost:8000/docs
 
 moarch-py create module orders     # public.py, model, schemas, repository, service, router, mocks, tests
 uv run alembic revision --autogenerate -m "create orders"
@@ -131,7 +131,7 @@ shop-api/
 ├── .vscode/                                             Ruff as formatter + linter on save
 ├── AGENTS.md · CLAUDE.md · .agents/skills/ · .claude/   the AI agent guide
 ├── docs/ARCHITECTURE.md
-├── src/shop_api/
+├── app/
 │   ├── main.py            create_app(): settings, engine, CORS, error handlers, routers
 │   ├── core/              config (pydantic-settings), logging, errors (AppError → JSON)
 │   ├── db/                Base + naming convention, session, BaseRepository[Model], models registry

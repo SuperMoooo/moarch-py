@@ -18,6 +18,7 @@ from moarch_py.catalog import CATALOG, INSERTS
 from moarch_py.dependencies import dependencies_for
 from moarch_py.file_plan import anchor_line, has_anchor
 from moarch_py.manifest import ProjectManifest
+from moarch_py.naming import APP_PACKAGE
 from moarch_py.options import ProjectOptions
 from moarch_py.pyproject_file import import_linter_toml
 from moarch_py.scaffold import is_left_to_create
@@ -64,12 +65,28 @@ _MODULE_ANCHORS = (
 def check_project(root: Path, manifest: ProjectManifest, options: ProjectOptions) -> list[Finding]:
     """Every file-based check, in the order the report shows them."""
     return [
+        *check_layout(root, manifest),
         *check_deleted_files(root, manifest, options),
         *check_module_folders(root, manifest),
         *check_anchors(root, manifest, options),
         *check_env(root),
         *check_packages(root, options),
-        *check_import_contract(root, manifest.package),
+        *check_import_contract(root),
+    ]
+
+
+def check_layout(root: Path, manifest: ProjectManifest) -> list[Finding]:
+    """A project still on the `src/<name>/` layout, which moarch-py no longer generates."""
+    old_package = root / "src" / manifest.name
+    if (root / APP_PACKAGE).is_dir() or not old_package.is_dir():
+        return []
+    return [
+        Finding(
+            problem=f"the code is in src/{manifest.name}/; moarch-py generates and updates app/",
+            advice=f"move src/{manifest.name}/ to app/ and import `app` instead of "
+            f"`{manifest.name}`; point pyproject.toml (hatch packages, import-linter "
+            "root_packages), Alembic, Docker and CI at app; then run `moarch-py doctor` again",
+        )
     ]
 
 
@@ -81,11 +98,10 @@ def check_deleted_files(
     A file `create module` adds to is not restored: its template lacks the
     registrations `create` made (docs/adr/0009), so git is the way back.
     """
-    package = manifest.package
-    catalog_paths = {spec.path_for(package) for spec in CATALOG if spec.when(options)}
+    catalog_paths = {spec.path for spec in CATALOG if spec.when(options)}
     missing = sorted(path for path in manifest.files if not (root / path).exists())
     restorable = tuple(
-        path for path in missing if path in catalog_paths and not is_left_to_create(path, package)
+        path for path in missing if path in catalog_paths and not is_left_to_create(path)
     )
     findings = [
         Finding(
@@ -111,12 +127,12 @@ def check_module_folders(root: Path, manifest: ProjectManifest) -> list[Finding]
     """Modules the manifest lists whose folder is gone."""
     return [
         Finding(
-            problem=f"module {module} is in .moarch-py.yaml but src/{manifest.package}/"
+            problem=f"module {module} is in .moarch-py.yaml but {APP_PACKAGE}/"
             f"modules/{module}/ does not exist",
             advice="restore the folder from git; `create model` cannot add to it until then",
         )
         for module in manifest.modules
-        if not (root / f"src/{manifest.package}/modules/{module}").is_dir()
+        if not (root / f"{APP_PACKAGE}/modules/{module}").is_dir()
     ]
 
 
@@ -124,18 +140,13 @@ def _needed_anchors(
     root: Path, manifest: ProjectManifest, options: ProjectOptions
 ) -> set[tuple[str, str]]:
     """(path, anchor) pairs a later `create` command will insert at."""
-    package_dir = f"src/{manifest.package}"
-    needed = {(f"{package_dir}/{path}", anchor) for path, anchor in _REGISTRY_ANCHORS}
+    needed = {(f"{APP_PACKAGE}/{path}", anchor) for path, anchor in _REGISTRY_ANCHORS}
     for module in manifest.modules:
-        module_dir = f"{package_dir}/modules/{module}"
+        module_dir = f"{APP_PACKAGE}/modules/{module}"
         needed |= {(f"{module_dir}/{path}", anchor) for path, anchor in _MODULE_ANCHORS}
     # A snippet whose option the project does not have yet goes in when a
     # `create` adds that option, so its anchor must still be there.
-    needed |= {
-        (insert.path_for(manifest.package), insert.anchor)
-        for insert in INSERTS
-        if not insert.when(options)
-    }
+    needed |= {(insert.path, insert.anchor) for insert in INSERTS if not insert.when(options)}
     return {(path, anchor) for path, anchor in needed if (root / path).is_file()}
 
 
@@ -244,7 +255,7 @@ def _has_module_contract(document: dict[str, object], package: str) -> bool:
     )
 
 
-def check_import_contract(root: Path, package: str) -> list[Finding]:
+def check_import_contract(root: Path) -> list[Finding]:
     """The import-linter contract that keeps modules talking only through public.py."""
     path = root / "pyproject.toml"
     if not path.exists():
@@ -255,12 +266,12 @@ def check_import_contract(root: Path, package: str) -> list[Finding]:
             )
         ]
     document = tomlkit.parse(path.read_text(encoding="utf-8")).unwrap()
-    if _has_module_contract(document, package):
+    if _has_module_contract(document, APP_PACKAGE):
         return []
     return [
         Finding(
             problem="pyproject.toml lost the import-linter contract between modules",
             advice="add this back, so `uv run lint-imports` checks the boundaries again:\n\n"
-            + import_linter_toml(package),
+            + import_linter_toml(APP_PACKAGE),
         )
     ]

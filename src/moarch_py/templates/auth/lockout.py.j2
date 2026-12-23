@@ -4,11 +4,11 @@ from datetime import UTC, datetime, timedelta
 
 from fastapi import status
 
-from {{ name.package }}.core.config import Settings
-from {{ name.package }}.core.errors import AppError
-from {{ name.package }}.db.base import as_utc
-from {{ name.package }}.modules.users.models import LoginFailure
-from {{ name.package }}.modules.users.repository import LoginFailureRepository
+from app.core.config import Settings
+from app.core.errors import AppError
+from app.db.base import as_utc
+from app.modules.users.models import LoginFailure
+from app.modules.users.repository import LoginFailureRepository
 
 _WHOLE_ACCOUNT = "account"
 

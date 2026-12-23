@@ -8,7 +8,7 @@ from fastapi import Depends
 from redis.asyncio import Redis
 from redis.asyncio.client import PubSub
 
-from {{ name.package }}.core.redis import RedisDep
+from app.core.redis import RedisDep
 
 EVERYONE = "everyone"
 """The topic every connection hears."""

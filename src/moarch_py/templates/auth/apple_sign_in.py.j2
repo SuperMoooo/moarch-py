@@ -3,9 +3,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
 
-from {{ name.package }}.core.config import Settings
-from {{ name.package }}.modules.users.schemas import AppleSignInRequest, TokenPair
-from {{ name.package }}.modules.users.social_sign_in import (
+from app.core.config import Settings
+from app.modules.users.schemas import AppleSignInRequest, TokenPair
+from app.modules.users.social_sign_in import (
     IdTokenVerifier,
     ProviderAccount,
     SocialSignInDep,

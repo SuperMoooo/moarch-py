@@ -15,12 +15,12 @@ below are what moarch-py's commands assume.
 
 ```bash
 uv sync                                   # install from uv.lock
-uv run fastapi dev src/{{ name.package }}/main.py   # run with reload
+uv run fastapi dev app/main.py            # run with reload
 uv run pytest                             # all tests (in-memory SQLite, no server needed)
 uv run pytest tests/modules/orders -k delete    # one folder, matching tests
 uv run ruff format .
 uv run ruff check --fix .
-uv run mypy src
+uv run mypy app
 uv run lint-imports                       # modules talk only through public.py
 {% if options.migrations %}
 uv run alembic revision --autogenerate -m "<what changed>"
@@ -43,7 +43,7 @@ never edit `uv.lock` by hand.
 ## Layout
 
 ```
-src/{{ name.package }}/
+app/
   main.py               create_app(): settings, engine, middleware, routers
   core/config.py        Settings (pydantic-settings): the only place env vars are read
   core/errors.py        AppError and subclasses; the handler that maps them to HTTP
@@ -103,7 +103,7 @@ tests/
    read `.env`.
 6. **Async all the way:** `async def` endpoints, `await` every database call,
    no blocking I/O (`requests`, `time.sleep`) in a request.
-7. **Types:** every function annotated; `uv run mypy src` stays clean. Models
+7. **Types:** every function annotated; `uv run mypy app` stays clean. Models
    use `Mapped[...]` / `mapped_column`.
 8. **Keep the `# moarch:` anchor comments** (also at the end of a module's
    `models.py`, `schemas.py` and `repository.py`). `moarch-py create` inserts above them.
@@ -146,7 +146,7 @@ each guide is in `docs/`.
 ```bash
 uv run ruff format .
 uv run ruff check .
-uv run mypy src
+uv run mypy app
 uv run lint-imports
 uv run pytest
 ```

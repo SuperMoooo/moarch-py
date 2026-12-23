@@ -2,18 +2,18 @@
 
 from datetime import UTC, datetime
 
-from {{ name.package }}.core.errors import NotFoundError
+from app.core.errors import NotFoundError
 {% if pagination == "cursor" %}
-from {{ name.package }}.core.pagination import decode_cursor, encode_cursor
+from app.core.pagination import decode_cursor, encode_cursor
 {% endif %}
-from {{ name.package }}.modules.{{ module.package }}.models import {{ module.model_class }}
-from {{ name.package }}.modules.{{ module.package }}.schemas import (
+from app.modules.{{ module.package }}.models import {{ module.model_class }}
+from app.modules.{{ module.package }}.schemas import (
     {{ module.model_class }}Create,
     {{ module.model_class }}Page,
     {{ module.model_class }}Read,
     {{ module.model_class }}Update,
 )
-from {{ name.package }}.modules.{{ module.package }}.service import {{ module.model_class }}Service
+from app.modules.{{ module.package }}.service import {{ module.model_class }}Service
 
 # Fixed, so a client can compare responses with a saved copy.
 SAMPLE_TIME = datetime(2026, 1, 1, 9, 0, tzinfo=UTC)

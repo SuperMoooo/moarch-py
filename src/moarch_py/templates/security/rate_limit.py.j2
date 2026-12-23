@@ -9,7 +9,7 @@ from redis.exceptions import RedisError
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.types import ASGIApp
 
-from {{ name.package }}.core.config import Settings
+from app.core.config import Settings
 
 logger = logging.getLogger(__name__)
 

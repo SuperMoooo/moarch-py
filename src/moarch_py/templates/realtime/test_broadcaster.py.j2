@@ -1,6 +1,6 @@
 import fakeredis
 
-from {{ name.package }}.realtime.broadcaster import Broadcaster, user_topic
+from app.realtime.broadcaster import Broadcaster, user_topic
 
 
 def _broadcaster() -> Broadcaster:

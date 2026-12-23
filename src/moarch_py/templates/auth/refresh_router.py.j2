@@ -2,12 +2,12 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
 
-from {{ name.package }}.core.config import Settings
-from {{ name.package }}.db.session import SessionDep
-from {{ name.package }}.modules.users.dependencies import AuthPartsDep
-from {{ name.package }}.modules.users.refresh_tokens import RefreshService, RefreshTokens
-from {{ name.package }}.modules.users.repository import RefreshTokenRepository
-from {{ name.package }}.modules.users.schemas import RefreshRequest, TokenPair
+from app.core.config import Settings
+from app.db.session import SessionDep
+from app.modules.users.dependencies import AuthPartsDep
+from app.modules.users.refresh_tokens import RefreshService, RefreshTokens
+from app.modules.users.repository import RefreshTokenRepository
+from app.modules.users.schemas import RefreshRequest, TokenPair
 
 
 def get_refresh_service(

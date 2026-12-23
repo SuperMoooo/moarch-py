@@ -14,7 +14,7 @@ from moarch_py import __version__
 from moarch_py.catalog import CATALOG, INSERTS, PROJECT_SKILLS, AnchorInsert, ScaffoldSpec
 from moarch_py.file_plan import FilePlan, insert_at_anchor
 from moarch_py.manifest import MANIFEST_FILE, ProjectManifest
-from moarch_py.naming import ModelName, ModuleName, ProjectName
+from moarch_py.naming import APP_PACKAGE, ModelName, ModuleName, ProjectName
 from moarch_py.options import Broker, Database, Pagination, ProjectOptions
 from moarch_py.render import render, render_text
 
@@ -85,7 +85,6 @@ def plan_options(
       without Docker) is skipped.
     """
     context = project_context(options, uv_version=uv_version)
-    package = options.name.package
     plan = FilePlan(root)
 
     def became_true(when: Callable[[ProjectOptions], bool]) -> bool:
@@ -93,13 +92,13 @@ def plan_options(
 
     for spec in CATALOG:
         if became_true(spec.when):
-            plan.add(spec.path_for(package), render_spec(spec, context))
+            plan.add(spec.path, render_spec(spec, context))
 
     owners = {spec.path: spec for spec in CATALOG}
     for insert in INSERTS:
         if not insert.when(options):
             continue
-        path = insert.path_for(package)
+        path = insert.path
         owner = owners.get(insert.path)
         if owner is not None and not owner.when(options):
             continue
@@ -126,12 +125,9 @@ def render_catalog(options: ProjectOptions, *, uv_version: str | None) -> dict[s
     only catalog files are ever refreshed.
     """
     context = project_context(options, uv_version=uv_version)
-    package = options.name.package
-    files = {
-        spec.path_for(package): render_spec(spec, context) for spec in CATALOG if spec.when(options)
-    }
+    files = {spec.path: render_spec(spec, context) for spec in CATALOG if spec.when(options)}
     for insert in INSERTS:
-        path = insert.path_for(package)
+        path = insert.path
         if not insert.when(options) or path not in files:
             continue
         files[path] = insert_at_anchor(
@@ -140,19 +136,19 @@ def render_catalog(options: ProjectOptions, *, uv_version: str | None) -> dict[s
     return files
 
 
-def is_left_to_create(path: str, package: str) -> bool:
+def is_left_to_create(path: str) -> bool:
     """Whether `update` leaves [path] alone because `create module`/`create model` add to it.
 
     The manifest does not record models, so a fresh render of these files
     would drop the registrations `create` added (docs/adr/0009).
     """
-    registries = {f"src/{package}/api/v1/router.py", f"src/{package}/db/models.py"}
-    return path in registries or path.startswith(f"src/{package}/modules/")
+    registries = {f"{APP_PACKAGE}/api/v1/router.py", f"{APP_PACKAGE}/db/models.py"}
+    return path in registries or path.startswith(f"{APP_PACKAGE}/modules/")
 
 
-def is_module_file(path: str, package: str) -> bool:
+def is_module_file(path: str) -> bool:
     """Whether [path] is inside a module or its tests, where `create` writes files of its own."""
-    return path.startswith((f"src/{package}/modules/", "tests/modules/"))
+    return path.startswith((f"{APP_PACKAGE}/modules/", "tests/modules/"))
 
 
 def _read(root: Path, path: str, anchor: str) -> str:
@@ -180,7 +176,7 @@ def plan_project(
     """Every file `init` writes for [options] (pyproject.toml excepted), and its manifest."""
     plan = plan_options(root, options, previous=None, uv_version=uv_version)
     manifest = ProjectManifest.new(
-        package=options.name.package,
+        name=options.name.snake,
         database=options.database.value,
         broker=options.broker.value,
         pagination=pagination.value,
@@ -193,7 +189,7 @@ def plan_project(
 def options_from_manifest(manifest: ProjectManifest) -> ProjectOptions:
     """The options a project has now, as `.moarch-py.yaml` records them."""
     return ProjectOptions.from_checklist(
-        ProjectName.parse(manifest.package),
+        ProjectName.parse(manifest.name),
         Database(manifest.database),
         set(manifest.stack),
         broker=Broker(manifest.broker),
@@ -247,15 +243,13 @@ def plan_module(
 
     [pagination] overrides the project's own (`.moarch-py.yaml`) for this module.
     """
-    project = ProjectName.parse(manifest.package)
     context = {
-        "name": project,
+        "name": ProjectName.parse(manifest.name),
         "module": module,
         "database": Database(manifest.database),
         "pagination": (pagination or Pagination(manifest.pagination)).value,
     }
-    package_dir = f"src/{project.package}"
-    module_dir = f"{package_dir}/modules/{module.package}"
+    module_dir = f"{APP_PACKAGE}/modules/{module.package}"
 
     plan = FilePlan(root)
     for file_name, template in _MODULE_FILES:
@@ -264,9 +258,9 @@ def plan_module(
         test_file = test_name.format(module=module.package)
         plan.add(f"tests/modules/{module.package}/{test_file}", render(template, context))
 
-    router_path = f"{package_dir}/api/v1/router.py"
+    router_path = f"{APP_PACKAGE}/api/v1/router.py"
     router_source = (root / router_path).read_text(encoding="utf-8")
-    module_import_path = f"{project.package}.modules.{module.package}"
+    module_import_path = f"{APP_PACKAGE}.modules.{module.package}"
     router_alias = f"{module.package}_router"
     router_source = insert_at_anchor(
         router_source,
@@ -282,7 +276,7 @@ def plan_module(
     )
     plan.edit(router_path, router_source)
 
-    models_path = f"{package_dir}/db/models.py"
+    models_path = f"{APP_PACKAGE}/db/models.py"
     models_source = (root / models_path).read_text(encoding="utf-8")
     models_source = insert_at_anchor(
         models_source,
@@ -323,8 +317,8 @@ def plan_model(
     belong side by side. No service or router: how the model is used (often
     through the module's main service) is the module's decision.
     """
-    project = ProjectName.parse(manifest.package)
-    module_dir = f"src/{project.package}/modules/{module_package}"
+    project = ProjectName.parse(manifest.name)
+    module_dir = f"{APP_PACKAGE}/modules/{module_package}"
     if not (root / module_dir).is_dir():
         raise UnknownModuleError(
             f"No module '{module_package}' in {root / module_dir}. "
@@ -344,7 +338,7 @@ def plan_model(
             insert_at_anchor(source, anchor, render(template, context), relative_path=path),
         )
 
-    module_import_path = f"{project.package}.modules.{module_package}"
+    module_import_path = f"{APP_PACKAGE}.modules.{module_package}"
     repository_path = f"{module_dir}/repository.py"
     plan.edit(
         repository_path,
@@ -356,7 +350,7 @@ def plan_model(
         ),
     )
 
-    registry_path = f"src/{project.package}/db/models.py"
+    registry_path = f"{APP_PACKAGE}/db/models.py"
     plan.edit(
         registry_path,
         insert_at_anchor(

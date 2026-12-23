@@ -4,8 +4,8 @@ from collections.abc import AsyncIterator
 from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
 
-from {{ name.package }}.realtime.broadcaster import Broadcaster, RealtimeMessage
-from {{ name.package }}.realtime.identity import topics_for, user_id_from_request
+from app.realtime.broadcaster import Broadcaster, RealtimeMessage
+from app.realtime.identity import topics_for, user_id_from_request
 
 router = APIRouter(tags=["Realtime"])
 

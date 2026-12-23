@@ -23,7 +23,7 @@ this skill is for a new module.
 moarch-py create module <plural_name>         # e.g. moarch-py create module order_items
 ```
 
-It writes `src/{{ name.package }}/modules/<name>/` (`public`, `models`, `schemas`,
+It writes `app/modules/<name>/` (`public`, `models`, `schemas`,
 `repository`, `service`, `router`, `dependencies`, `mocks`) and
 `tests/modules/<name>/` (API, public and mock tests), and registers the router in
 `api/v1/router.py` and the model in `db/models.py` at the `# moarch:` anchors.

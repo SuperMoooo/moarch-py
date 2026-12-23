@@ -1,6 +1,6 @@
 from httpx import AsyncClient
 
-from {{ name.package }}.modules.{{ module.package }}.mocks import SAMPLE_COUNT
+from app.modules.{{ module.package }}.mocks import SAMPLE_COUNT
 
 URL = "/api/v1/{{ module.url_path }}"
 

@@ -2,8 +2,8 @@ import fakeredis
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
-from {{ name.package }}.core.config import Environment, Settings
-from {{ name.package }}.main import create_app
+from app.core.config import Environment, Settings
+from app.main import create_app
 
 
 def _app_allowing(per_minute: int) -> FastAPI:

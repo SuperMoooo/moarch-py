@@ -4,9 +4,9 @@ from collections.abc import Callable
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, status
 
-from {{ name.package }}.core.config import Settings
-from {{ name.package }}.realtime import identity
-from {{ name.package }}.realtime.broadcaster import Broadcaster, Subscription
+from app.core.config import Settings
+from app.realtime import identity
+from app.realtime.broadcaster import Broadcaster, Subscription
 
 router = APIRouter(tags=["Realtime"])
 

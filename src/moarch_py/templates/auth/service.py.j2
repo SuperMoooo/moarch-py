@@ -1,18 +1,18 @@
 from fastapi import status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from {{ name.package }}.core.config import Settings
-from {{ name.package }}.core.errors import AppError, ConflictError
-from {{ name.package }}.modules.users.models import DeviceToken, User
-from {{ name.package }}.modules.users.parts import AuthEvent, AuthParts
-from {{ name.package }}.modules.users.passwords import (
+from app.core.config import Settings
+from app.core.errors import AppError, ConflictError
+from app.modules.users.models import DeviceToken, User
+from app.modules.users.parts import AuthEvent, AuthParts
+from app.modules.users.passwords import (
     check_password_policy,
     hash_password,
     verify_password,
 )
-from {{ name.package }}.modules.users.repository import DeviceTokenRepository, UserRepository
-from {{ name.package }}.modules.users.schemas import Credentials, TokenPair
-from {{ name.package }}.modules.users.tokens import create_access_token
+from app.modules.users.repository import DeviceTokenRepository, UserRepository
+from app.modules.users.schemas import Credentials, TokenPair
+from app.modules.users.tokens import create_access_token
 
 
 class InvalidCredentialsError(AppError):

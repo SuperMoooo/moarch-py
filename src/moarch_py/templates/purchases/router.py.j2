@@ -1,8 +1,8 @@
 from fastapi import APIRouter
 
-from {{ name.package }}.modules.purchases.dependencies import PurchaseServiceDep
-from {{ name.package }}.modules.purchases.schemas import PurchaseVerdict, VerifyPurchaseRequest
-from {{ name.package }}.modules.users.public import CurrentUser
+from app.modules.purchases.dependencies import PurchaseServiceDep
+from app.modules.purchases.schemas import PurchaseVerdict, VerifyPurchaseRequest
+from app.modules.users.public import CurrentUser
 
 router = APIRouter(prefix="/purchases", tags=["Purchases"])
 

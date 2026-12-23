@@ -1,7 +1,7 @@
 import fakeredis
 from pydantic import BaseModel
 
-from {{ name.package }}.services.cache import Cache
+from app.services.cache import Cache
 
 
 class Price(BaseModel):

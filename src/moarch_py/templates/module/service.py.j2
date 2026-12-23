@@ -1,12 +1,12 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from {{ name.package }}.core.errors import NotFoundError
+from app.core.errors import NotFoundError
 {% if pagination == "cursor" %}
-from {{ name.package }}.core.pagination import decode_cursor, encode_cursor
+from app.core.pagination import decode_cursor, encode_cursor
 {% endif %}
-from {{ name.package }}.modules.{{ module.package }}.models import {{ module.model_class }}
-from {{ name.package }}.modules.{{ module.package }}.repository import {{ module.model_class }}Repository
-from {{ name.package }}.modules.{{ module.package }}.schemas import (
+from app.modules.{{ module.package }}.models import {{ module.model_class }}
+from app.modules.{{ module.package }}.repository import {{ module.model_class }}Repository
+from app.modules.{{ module.package }}.schemas import (
     {{ module.model_class }}Create,
     {{ module.model_class }}Page,
     {{ module.model_class }}Read,

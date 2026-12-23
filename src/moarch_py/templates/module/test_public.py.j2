@@ -1,7 +1,7 @@
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from {{ name.package }}.modules.{{ module.package }}.public import find_{{ module.singular_snake }}
+from app.modules.{{ module.package }}.public import find_{{ module.singular_snake }}
 
 URL = "/api/v1/{{ module.url_path }}"
 

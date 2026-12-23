@@ -22,7 +22,7 @@ from moarch_py.dependencies import dependencies_for
 from moarch_py.doctor import Finding, FixKind, check_project
 from moarch_py.file_plan import FilePlan
 from moarch_py.manifest import MANIFEST_FILE, ProjectManifest, hash_content
-from moarch_py.naming import ModelName, ModuleName, ProjectName
+from moarch_py.naming import APP_PACKAGE, ModelName, ModuleName, ProjectName
 from moarch_py.options import (
     OPTIONS_BY_KEY,
     Broker,
@@ -260,7 +260,7 @@ def _print_next_steps(root: Path, options: ProjectOptions, *, installed: bool, n
         steps.append("docker compose up -d db        # or point DATABASE_URL in .env at yours")
     if options.migrations:
         steps.append("uv run alembic upgrade head")
-    steps.append(f"uv run fastapi dev src/{options.name.package}/main.py")
+    steps.append(f"uv run fastapi dev {APP_PACKAGE}/main.py")
     steps.append("moarch-py create module orders    # your first module")
     console.print("\n[bold]Next:[/]")
     for step in steps:
@@ -296,7 +296,7 @@ def run_create_module(request: CreateModuleRequest) -> None:
 
     console.print(f"{OK} Created module [bold]{module.package}[/] ({len(plan.files)} files)")
     console.print(f"  route: /api/v1/{module.url_path}   model: {module.model_class}")
-    module_dir = f"src/{manifest.package}/modules/{module.package}"
+    module_dir = f"{APP_PACKAGE}/modules/{module.package}"
     console.print(f"  other modules import only {module_dir}/public.py")
     console.print("\n[bold]Next:[/]")
     console.print(f"  edit the columns in {module_dir}/models.py")
@@ -364,7 +364,7 @@ def run_create_model(request: CreateModelRequest) -> None:
     # Every file but the new test is an anchor edit, so there is nothing to force.
     _write_and_record(root, manifest, plan, force=False)
 
-    module_dir = f"src/{manifest.package}/modules/{module_package}"
+    module_dir = f"{APP_PACKAGE}/modules/{module_package}"
     console.print(
         f"{OK} Added [bold]{model.model_class}[/] to module {module_package} "
         f"(table {model.table}): model, schemas, repository and a test"
@@ -623,14 +623,14 @@ def select_specs(specs: list[ScaffoldSpec], name: str | None) -> list[ScaffoldSp
     raise UsageError(f"No file or group '{name}'. `moarch-py update --list` shows every name.")
 
 
-def _print_update_names(specs: list[ScaffoldSpec], package: str) -> None:
+def _print_update_names(specs: list[ScaffoldSpec]) -> None:
     """`update --list`: every slug and group this project's `update` accepts."""
     console.print("[bold]Groups[/]")
     for group in sorted({spec.group for spec in specs}):
         console.print(f"  {group}")
     console.print("[bold]Files[/]")
     for spec in sorted(specs, key=lambda spec: spec.slug):
-        console.print(f"  {spec.slug:28} {spec.group:14} {spec.path_for(package)}")
+        console.print(f"  {spec.slug:28} {spec.group:14} {spec.path}")
 
 
 def run_update(request: UpdateRequest) -> None:
@@ -644,27 +644,26 @@ def run_update(request: UpdateRequest) -> None:
     root = request.project_root.resolve()
     manifest = _load_readable_manifest(root)
     options = options_from_manifest(manifest)
-    package = manifest.package
     specs = [spec for spec in CATALOG if spec.when(options)]
     if request.show_list:
-        _print_update_names(specs, package)
+        _print_update_names(specs)
         return
     _refuse_if_written_by_newer(manifest)
     selected = select_specs(specs, request.name)
     _require_environment(root, "update")
 
     rendered = render_catalog(options, uv_version=uv_version())
-    kept = [spec for spec in selected if is_left_to_create(spec.path_for(package), package)]
+    kept = [spec for spec in selected if is_left_to_create(spec.path)]
     to_check = [spec for spec in selected if spec not in kept]
     with console.status("Rendering and formatting the templates..."):
         expected = _format_like_the_project(
             root,
-            {spec.path_for(package): rendered[spec.path_for(package)] for spec in to_check},
+            {spec.path: rendered[spec.path] for spec in to_check},
             project_files=rendered,
         )
     checks = []
     for spec in to_check:
-        path = spec.path_for(package)
+        path = spec.path
         current = _read_if_exists(root / path)
         status = classify(
             expected=expected[path], current=current, recorded_hash=manifest.files.get(path)
@@ -676,7 +675,7 @@ def run_update(request: UpdateRequest) -> None:
     forgotten: list[str] = []
     if request.name is None:
         for path in sorted(manifest.files):
-            if path in rendered or is_module_file(path, package):
+            if path in rendered or is_module_file(path):
                 continue
             (retired if (root / path).exists() else forgotten).append(path)
 
@@ -686,7 +685,7 @@ def run_update(request: UpdateRequest) -> None:
     _print_update_report(
         checks,
         writes,
-        kept=[spec.path_for(package) for spec in kept],
+        kept=[spec.path for spec in kept],
         retired=retired,
         is_preview=is_preview,
     )

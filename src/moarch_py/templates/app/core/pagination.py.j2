@@ -1,7 +1,7 @@
 import base64
 import binascii
 
-from {{ name.package }}.core.errors import InvalidCursorError
+from app.core.errors import InvalidCursorError
 
 
 def encode_cursor(last_id: int) -> str:

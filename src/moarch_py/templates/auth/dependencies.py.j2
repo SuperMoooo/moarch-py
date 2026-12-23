@@ -4,14 +4,14 @@ from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from {{ name.package }}.core.config import Settings
-from {{ name.package }}.db.session import SessionDep
-from {{ name.package }}.modules.users.models import User
-from {{ name.package }}.modules.users.parts import AuthParts
-from {{ name.package }}.modules.users.repository import DeviceTokenRepository, UserRepository
-from {{ name.package }}.modules.users.schemas import SignedInUser
-from {{ name.package }}.modules.users.service import AuthService, NotAuthenticatedError
-from {{ name.package }}.modules.users.tokens import user_id_from_access_token
+from app.core.config import Settings
+from app.db.session import SessionDep
+from app.modules.users.models import User
+from app.modules.users.parts import AuthParts
+from app.modules.users.repository import DeviceTokenRepository, UserRepository
+from app.modules.users.schemas import SignedInUser
+from app.modules.users.service import AuthService, NotAuthenticatedError
+from app.modules.users.tokens import user_id_from_access_token
 
 # moarch:parts-imports
 

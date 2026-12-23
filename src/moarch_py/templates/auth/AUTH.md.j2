@@ -6,7 +6,7 @@ modules use only what its `public.py` exports.
 ## Protect an endpoint
 
 ```python
-from {{ name.package }}.modules.users.public import CurrentUser
+from app.modules.users.public import CurrentUser
 
 
 @router.get("/orders")

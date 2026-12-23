@@ -6,9 +6,9 @@ import httpx
 from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from {{ name.package }}.core.config import Settings
-from {{ name.package }}.core.google_service_account import GoogleServiceAccount
-from {{ name.package }}.modules.users.repository import DeviceTokenRepository
+from app.core.config import Settings
+from app.core.google_service_account import GoogleServiceAccount
+from app.modules.users.repository import DeviceTokenRepository
 
 logger = logging.getLogger(__name__)
 

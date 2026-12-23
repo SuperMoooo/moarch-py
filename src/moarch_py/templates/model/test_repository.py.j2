@@ -1,7 +1,7 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from {{ name.package }}.modules.{{ module_package }}.models import {{ model.model_class }}
-from {{ name.package }}.modules.{{ module_package }}.repository import {{ model.model_class }}Repository
+from app.modules.{{ module_package }}.models import {{ model.model_class }}
+from app.modules.{{ module_package }}.repository import {{ model.model_class }}Repository
 
 
 async def test_an_added_{{ model.singular_snake }}_can_be_read_back(session: AsyncSession) -> None:

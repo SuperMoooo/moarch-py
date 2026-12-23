@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Request, status
 
-from {{ name.package }}.modules.users.dependencies import AuthServiceDep, SignedInUserDep
-from {{ name.package }}.modules.users.schemas import (
+from app.modules.users.dependencies import AuthServiceDep, SignedInUserDep
+from app.modules.users.schemas import (
     Credentials,
     DeviceTokenRequest,
     LogoutRequest,

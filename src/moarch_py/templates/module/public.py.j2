@@ -1,7 +1,7 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from {{ name.package }}.modules.{{ module.package }}.repository import {{ module.model_class }}Repository
-from {{ name.package }}.modules.{{ module.package }}.schemas import {{ module.model_class }}Read
+from app.modules.{{ module.package }}.repository import {{ module.model_class }}Repository
+from app.modules.{{ module.package }}.schemas import {{ module.model_class }}Read
 
 # mypy --strict needs it: without it, other modules could not import the schemas this file imports.
 __all__ = ["{{ module.model_class }}Read", "find_{{ module.singular_snake }}"]

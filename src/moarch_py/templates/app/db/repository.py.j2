@@ -3,7 +3,7 @@ from collections.abc import Sequence
 from sqlalchemy import func, inspect, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from {{ name.package }}.db.base import Base
+from app.db.base import Base
 
 
 class BaseRepository[ModelT: Base]:

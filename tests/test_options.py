@@ -168,7 +168,7 @@ def test_options_added_one_by_one_end_like_all_at_once(tmp_path: Path) -> None:
 
     on_disk = {path: (root / path).read_text(encoding="utf-8") for path in at_once.files}
     assert _lines_by_file(on_disk) == _lines_by_file(at_once.files)
-    dependencies = on_disk["src/shop_api/modules/users/dependencies.py"]
+    dependencies = on_disk["app/modules/users/dependencies.py"]
     assert "parts.events.append(AuditLogRecorder(session))" in dependencies
     assert "parts.verification = EmailVerification(" in dependencies
 
@@ -208,7 +208,7 @@ def test_auth_matches_the_flutter_client_paths(tmp_path: Path) -> None:
     files = plan_project(
         tmp_path, _options({"auth", "auth_refresh", "auth_apple", "email"}), uv_version=None
     )[0].files
-    users = "src/shop_api/modules/users"
+    users = "app/modules/users"
     routes = "".join(
         files[f"{users}/{name}"]
         for name in ("router.py", "refresh_router.py", "apple_sign_in.py", "email_router.py")
@@ -232,7 +232,7 @@ def test_auth_matches_the_flutter_client_paths(tmp_path: Path) -> None:
 
 def test_every_project_gets_request_ids_and_a_log_format(tmp_path: Path) -> None:
     files = plan_project(tmp_path, _options(set()), uv_version=None)[0].files
-    main = files["src/shop_api/main.py"]
+    main = files["app/main.py"]
 
     assert "app.add_middleware(RequestIdMiddleware)" in main
     # Added last, so it wraps every other middleware and its log lines.
@@ -242,18 +242,18 @@ def test_every_project_gets_request_ids_and_a_log_format(tmp_path: Path) -> None
     assert compose["x-app"]["environment"]["LOG_FORMAT"] == "json"
     assert "docs/OBSERVABILITY.md" in files["README.md"]
     assert "tests/test_request_id.py" in files
-    assert "src/shop_api/core/tracing.py" not in files
+    assert "app/core/tracing.py" not in files
 
 
 def test_tracing_with_a_worker_and_docker_follows_a_request_into_its_tasks(tmp_path: Path) -> None:
     files = plan_project(
         tmp_path, _options({"tracing", "metrics"}, broker=Broker.REDIS), uv_version=None
     )[0].files
-    broker = files["src/shop_api/worker/broker.py"]
+    broker = files["app/worker/broker.py"]
 
     assert "broker.add_middlewares(OpenTelemetryMiddleware())" in broker
     assert "configure_worker_tracing(settings)" in broker
-    assert "add_trace_ids(record)" in files["src/shop_api/core/logging.py"]
+    assert "add_trace_ids(record)" in files["app/core/logging.py"]
     compose = yaml.safe_load(files["docker-compose.yml"])
     assert compose["x-app"]["environment"]["OTEL_EXPORTER_ENDPOINT"] == "http://otel-lgtm:4318"
     assert (
@@ -289,13 +289,13 @@ def test_a_worker_adds_the_broker_to_readiness(tmp_path: Path) -> None:
         0
     ].files
 
-    assert 'checks["broker"] = await broker_status()' in files["src/shop_api/api/health.py"]
+    assert 'checks["broker"] = await broker_status()' in files["app/api/health.py"]
 
 
 def test_sentry_tags_each_error_with_its_request_id(tmp_path: Path) -> None:
     files = plan_project(tmp_path, _options({"sentry"}), uv_version=None)[0].files
 
-    request_id = files["src/shop_api/core/request_id.py"]
+    request_id = files["app/core/request_id.py"]
     assert 'sentry_sdk.set_tag("request_id", request_id)' in request_id
 
 
@@ -312,4 +312,4 @@ def test_tracing_added_to_a_project_with_a_worker_traces_its_tasks(tmp_path: Pat
 
     on_disk = {path: (root / path).read_text(encoding="utf-8") for path in at_once.files}
     assert _lines_by_file(on_disk) == _lines_by_file(at_once.files)
-    assert "configure_worker_tracing(settings)" in on_disk["src/shop_api/worker/broker.py"]
+    assert "configure_worker_tracing(settings)" in on_disk["app/worker/broker.py"]

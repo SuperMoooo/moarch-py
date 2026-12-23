@@ -41,17 +41,17 @@ def test_a_project_as_init_leaves_it_has_no_findings(tmp_path: Path) -> None:
 
 def test_a_deleted_catalog_file_can_be_restored(tmp_path: Path) -> None:
     manifest = _healthy_project(tmp_path)
-    (tmp_path / "src/shop_api/main.py").unlink()
+    (tmp_path / "app/main.py").unlink()
     findings = check_project(tmp_path, manifest, OPTIONS)
     assert [(finding.fix, finding.targets) for finding in findings] == [
-        (FixKind.RESTORE_FILE, ("src/shop_api/main.py",))
+        (FixKind.RESTORE_FILE, ("app/main.py",))
     ]
 
 
 def test_a_deleted_registry_is_left_to_git(tmp_path: Path) -> None:
     # Its template lacks the modules `create` registered there (ADR 0009).
     manifest = _healthy_project(tmp_path)
-    (tmp_path / "src/shop_api/api/v1/router.py").unlink()
+    (tmp_path / "app/api/v1/router.py").unlink()
     findings = check_project(tmp_path, manifest, OPTIONS)
     assert len(findings) == 1
     assert findings[0].fix is None
@@ -60,11 +60,11 @@ def test_a_deleted_registry_is_left_to_git(tmp_path: Path) -> None:
 
 def test_a_lost_anchor_is_reported_with_the_line_to_paste(tmp_path: Path) -> None:
     manifest = _healthy_project(tmp_path)
-    router = tmp_path / "src/shop_api/api/v1/router.py"
+    router = tmp_path / "app/api/v1/router.py"
     router.write_text(router.read_text(encoding="utf-8").replace("# moarch:routers", ""))
     findings = check_project(tmp_path, manifest, OPTIONS)
     assert [finding.problem for finding in findings] == [
-        "src/shop_api/api/v1/router.py lost its `# moarch:routers` line"
+        "app/api/v1/router.py lost its `# moarch:routers` line"
     ]
 
 
@@ -116,5 +116,18 @@ def test_a_module_without_its_folder_is_reported(tmp_path: Path) -> None:
     manifest.modules.append("orders")
     findings = check_project(tmp_path, manifest, OPTIONS)
     assert [finding.problem for finding in findings] == [
-        "module orders is in .moarch-py.yaml but src/shop_api/modules/orders/ does not exist"
+        "module orders is in .moarch-py.yaml but app/modules/orders/ does not exist"
     ]
+
+
+def test_a_project_still_on_the_src_layout_is_told_to_move_to_app(tmp_path: Path) -> None:
+    manifest = _healthy_project(tmp_path)
+    (tmp_path / "src").mkdir()
+    (tmp_path / "app").rename(tmp_path / "src" / "shop_api")
+
+    findings = check_project(tmp_path, manifest, OPTIONS)
+
+    assert findings[0].problem == (
+        "the code is in src/shop_api/; moarch-py generates and updates app/"
+    )
+    assert findings[0].fix is None

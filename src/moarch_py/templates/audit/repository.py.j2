@@ -2,8 +2,8 @@ from collections.abc import Sequence
 
 from sqlalchemy import select
 
-from {{ name.package }}.db.repository import BaseRepository
-from {{ name.package }}.modules.audit.models import AuditEvent
+from app.db.repository import BaseRepository
+from app.modules.audit.models import AuditEvent
 
 
 class AuditEventRepository(BaseRepository[AuditEvent]):

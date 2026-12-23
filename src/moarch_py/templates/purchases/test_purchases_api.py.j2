@@ -5,9 +5,9 @@ from fastapi import FastAPI
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from {{ name.package }}.modules.purchases.dependencies import get_store_verifiers
-from {{ name.package }}.modules.purchases.public import has_entitlement
-from {{ name.package }}.modules.purchases.verifiers import AppStoreVerifier, StoreVerifier
+from app.modules.purchases.dependencies import get_store_verifiers
+from app.modules.purchases.public import has_entitlement
+from app.modules.purchases.verifiers import AppStoreVerifier, StoreVerifier
 
 URL = "/api/v1/purchases/verify"
 PURCHASE = {"productId": "premium", "source": "google_play", "receipt": "play-token-1"}

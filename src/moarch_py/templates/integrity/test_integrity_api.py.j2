@@ -4,8 +4,8 @@ import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient
 
-from {{ name.package }}.modules.integrity.dependencies import get_integrity_verifiers
-from {{ name.package }}.modules.integrity.verifiers import AppAttestVerifier, DeviceVerdict, IntegrityVerifier
+from app.modules.integrity.dependencies import get_integrity_verifiers
+from app.modules.integrity.verifiers import AppAttestVerifier, DeviceVerdict, IntegrityVerifier
 
 URL = "/api/v1/integrity"
 

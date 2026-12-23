@@ -2,7 +2,7 @@ from fastapi import APIRouter, Response, status
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from {{ name.package }}.db.session import SessionDep
+from app.db.session import SessionDep
 
 # moarch:health-imports
 

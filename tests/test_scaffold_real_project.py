@@ -19,13 +19,13 @@ _LINT_IMPORTS = "from importlinter.cli import lint_imports_command; lint_imports
 # A second module using orders the allowed way: only through its public.py.
 _USES_ORDERS_PUBLICLY = '''"""Uses orders only through its public interface."""
 
-from demo_api.modules.orders.public import OrderRead, find_order
+from app.modules.orders.public import OrderRead, find_order
 
 __all__ = ["OrderRead", "find_order"]
 '''
 
 # The import the contract exists to stop: past public.py, into orders' models.
-_REACHES_INTO_ORDERS = "from demo_api.modules.orders.models import Order  # noqa: F401\n"
+_REACHES_INTO_ORDERS = "from app.modules.orders.models import Order  # noqa: F401\n"
 
 
 def _run(command: list[str], cwd: Path) -> None:
@@ -50,7 +50,7 @@ def test_a_generated_project_passes_its_own_checks(
         assert added.exit_code == 0, added.output
     lines = runner.invoke(app, ["create", "model", "orders", "order_lines", "-p", str(project)])
     assert lines.exit_code == 0, lines.output
-    invoices = project / "src/demo_api/modules/invoices"
+    invoices = project / "app/modules/invoices"
     (invoices / "uses_orders.py").write_text(_USES_ORDERS_PUBLICLY, encoding="utf-8")
 
     # Through `python -m`, never the venv's .exe launchers: antivirus
@@ -58,7 +58,7 @@ def test_a_generated_project_passes_its_own_checks(
     python = ["uv", "run", "python", "-m"]
     _run([*python, "ruff", "format", "--check", "."], project)
     _run([*python, "ruff", "check", "."], project)
-    _run([*python, "mypy", "src"], project)
+    _run([*python, "mypy", "app"], project)
     _run(["uv", "run", "python", "-c", _LINT_IMPORTS], project)
     _run([*python, "pytest", "-q"], project)
 
@@ -72,7 +72,7 @@ def test_a_generated_project_passes_its_own_checks(
         check=False,
     )
     assert broken.returncode != 0, broken.stdout
-    assert "demo_api.modules.invoices.reaches_in -> demo_api.modules.orders.models" in broken.stdout
+    assert "app.modules.invoices.reaches_in -> app.modules.orders.models" in broken.stdout
 
 
 @pytest.mark.parametrize("database", ["postgres", "sqlite"])
@@ -101,7 +101,7 @@ def test_a_preset_project_with_every_option_passes_its_own_checks(
     python = ["uv", "run", "python", "-m"]
     _run([*python, "ruff", "format", "--check", "."], tmp_path / "demo-api")
     _run([*python, "ruff", "check", "."], tmp_path / "demo-api")
-    _run([*python, "mypy", "src"], tmp_path / "demo-api")
+    _run([*python, "mypy", "app"], tmp_path / "demo-api")
     _run(["uv", "run", "python", "-c", _LINT_IMPORTS], tmp_path / "demo-api")
     _run([*python, "pytest", "-q"], tmp_path / "demo-api")
 
@@ -132,9 +132,9 @@ def test_update_doctor_and_release_bump_keep_a_real_project_current(
     assert agents.read_text(encoding="utf-8") == template_agents
 
     # Edited by its owner, and its template moved on too: kept until forced.
-    main = project / "src/demo_api/main.py"
+    main = project / "app/main.py"
     template_main = main.read_text(encoding="utf-8")
-    _pretend_written(project, "src/demo_api/main.py", "# an older main.py\n")
+    _pretend_written(project, "app/main.py", "# an older main.py\n")
     main.write_text("# the owner's main.py\n", encoding="utf-8")
     review = runner.invoke(app, ["update", *at_project])
     assert review.exit_code == 1, review.output

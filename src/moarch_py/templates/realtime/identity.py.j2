@@ -2,9 +2,9 @@ from collections.abc import Callable
 
 from fastapi import Request, status
 
-from {{ name.package }}.core.config import Settings
-from {{ name.package }}.core.errors import AppError
-from {{ name.package }}.realtime.broadcaster import EVERYONE, user_topic
+from app.core.config import Settings
+from app.core.errors import AppError
+from app.realtime.broadcaster import EVERYONE, user_topic
 
 # moarch:identity-imports
 

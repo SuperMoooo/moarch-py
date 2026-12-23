@@ -2,8 +2,8 @@ from typing import Protocol
 
 from fastapi import status
 
-from {{ name.package }}.core.errors import AppError
-from {{ name.package }}.core.google_service_account import GoogleServiceAccount
+from app.core.errors import AppError
+from app.core.google_service_account import GoogleServiceAccount
 
 _ANDROID_PUBLISHER_SCOPE = "https://www.googleapis.com/auth/androidpublisher"
 

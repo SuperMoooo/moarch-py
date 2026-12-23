@@ -2,9 +2,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, Path, status
 
-from {{ name.package }}.modules.moderation.dependencies import ModerationServiceDep
-from {{ name.package }}.modules.moderation.schemas import BlockRequest, ReportRequest
-from {{ name.package }}.modules.users.public import CurrentUser
+from app.modules.moderation.dependencies import ModerationServiceDep
+from app.modules.moderation.schemas import BlockRequest, ReportRequest
+from app.modules.users.public import CurrentUser
 
 router = APIRouter(prefix="/moderation", tags=["Moderation"])
 

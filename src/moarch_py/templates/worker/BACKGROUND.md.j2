@@ -25,7 +25,7 @@ Arguments are JSON: ids and plain values, never models or sessions.
 ## Run it
 
 - Locally: `docker compose up` starts the broker and a `worker`. Or run the
-  worker yourself: `uv run taskiq worker {{ name.package }}.worker.broker:broker {{ name.package }}.worker.tasks`.
+  worker yourself: `uv run taskiq worker app.worker.broker:broker app.worker.tasks`.
 - Tests: `ENVIRONMENT=test` (set by the root `conftest.py`) swaps in an
   in-memory broker that runs each task as soon as it is sent.
 

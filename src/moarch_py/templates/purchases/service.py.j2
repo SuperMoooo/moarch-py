@@ -2,10 +2,10 @@ import hashlib
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from {{ name.package }}.modules.purchases.models import Entitlement
-from {{ name.package }}.modules.purchases.repository import EntitlementRepository
-from {{ name.package }}.modules.purchases.schemas import VerifyPurchaseRequest
-from {{ name.package }}.modules.purchases.verifiers import StoreVerifier
+from app.modules.purchases.models import Entitlement
+from app.modules.purchases.repository import EntitlementRepository
+from app.modules.purchases.schemas import VerifyPurchaseRequest
+from app.modules.purchases.verifiers import StoreVerifier
 
 
 class PurchaseService:

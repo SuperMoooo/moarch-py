@@ -3,12 +3,12 @@ from typing import Annotated
 
 from fastapi import Depends, Request
 
-from {{ name.package }}.core.config import Settings
-from {{ name.package }}.core.google_service_account import GoogleServiceAccount
-from {{ name.package }}.db.session import SessionDep
-from {{ name.package }}.modules.purchases.repository import EntitlementRepository
-from {{ name.package }}.modules.purchases.service import PurchaseService
-from {{ name.package }}.modules.purchases.verifiers import (
+from app.core.config import Settings
+from app.core.google_service_account import GoogleServiceAccount
+from app.db.session import SessionDep
+from app.modules.purchases.repository import EntitlementRepository
+from app.modules.purchases.service import PurchaseService
+from app.modules.purchases.verifiers import (
     AppStoreVerifier,
     GooglePlayVerifier,
     NotConfiguredVerifier,

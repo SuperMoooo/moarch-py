@@ -1,7 +1,7 @@
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from {{ name.package }}.modules.moderation.public import blocked_user_ids, is_blocked_between
+from app.modules.moderation.public import blocked_user_ids, is_blocked_between
 
 URL = "/api/v1/moderation"
 

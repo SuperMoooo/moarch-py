@@ -3,8 +3,8 @@ from pathlib import Path
 import pytest
 from obstore.store import LocalStore
 
-from {{ name.package }}.core.config import Settings
-from {{ name.package }}.services.storage import FileStorage, build_file_storage
+from app.core.config import Settings
+from app.services.storage import FileStorage, build_file_storage
 
 
 async def test_a_saved_file_reads_back_until_deleted(tmp_path: Path) -> None:

@@ -91,17 +91,17 @@ def test_the_fresh_render_is_what_init_writes(tmp_path: Path, keys: set[str]) ->
     options = ProjectOptions.from_checklist(NAME, Database.POSTGRES, keys, broker=Broker.REDIS)
     plan, _ = plan_project(tmp_path, options, uv_version="0.12.11")
     rendered = render_catalog(options, uv_version="0.12.11")
-    catalog_paths = {spec.path_for("shop_api") for spec in CATALOG if spec.when(options)}
+    catalog_paths = {spec.path for spec in CATALOG if spec.when(options)}
     assert set(rendered) == catalog_paths
     assert rendered == {path: plan.files[path] for path in catalog_paths}
 
 
 def test_the_files_create_module_adds_to_are_left_to_create() -> None:
-    assert is_left_to_create("src/shop_api/api/v1/router.py", "shop_api")
-    assert is_left_to_create("src/shop_api/db/models.py", "shop_api")
-    assert is_left_to_create("src/shop_api/modules/users/models.py", "shop_api")
-    assert not is_left_to_create("src/shop_api/main.py", "shop_api")
-    assert not is_left_to_create("AGENTS.md", "shop_api")
+    assert is_left_to_create("app/api/v1/router.py")
+    assert is_left_to_create("app/db/models.py")
+    assert is_left_to_create("app/modules/users/models.py")
+    assert not is_left_to_create("app/main.py")
+    assert not is_left_to_create("AGENTS.md")
 
 
 def _project_specs() -> list[ScaffoldSpec]:
