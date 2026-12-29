@@ -59,6 +59,12 @@ _MODULE_ANCHORS = (
     ("repository.py", "module-repositories"),
     ("repository.py", "repository-imports"),
 )
+# Only a module made since 2.0.0 has these; a flat one has no crud/.
+_CAPABILITY_ANCHORS = (
+    ("crud/schemas.py", "module-schemas"),
+    ("router.py", "capability-router-imports"),
+    ("router.py", "capability-routers"),
+)
 
 
 def check_project(root: Path, manifest: ProjectManifest, options: ProjectOptions) -> list[Finding]:
@@ -143,6 +149,8 @@ def _needed_anchors(
     for module in manifest.modules:
         module_dir = f"{APP_PACKAGE}/modules/{module}"
         needed |= {(f"{module_dir}/{path}", anchor) for path, anchor in _MODULE_ANCHORS}
+        if (root / module_dir / "crud").is_dir():
+            needed |= {(f"{module_dir}/{path}", anchor) for path, anchor in _CAPABILITY_ANCHORS}
     # A snippet whose option the project does not have yet goes in when a
     # `create` adds that option, so its anchor must still be there.
     needed |= {(insert.path, insert.anchor) for insert in INSERTS if not insert.when(options)}

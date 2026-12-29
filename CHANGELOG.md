@@ -1,5 +1,30 @@
 # Changelog
 
+## 2.0.0 — 29/12/2026
+
+A module is organised by what it does (docs/adr/0011). Nothing moves in an
+existing project, and its modules keep working.
+
+- **`create module` writes folders.** `public.py`, `models.py`, `repository.py`
+  and `router.py` stay at the top of the module; the endpoints, schemas,
+  service and mocks go in `crud/`. The tests have the same folders.
+- **New: `create capability <module> <name>`.** `create capability orders
+  refunds` adds `refunds/` with an example endpoint at
+  `/api/v1/orders/refunds`, its service, schemas, mocks and test, mounted so
+  that `/orders/{order_id}` does not catch its path. It works on modules from
+  earlier versions too.
+- **Auth's `users` module is split the same way** in new projects: `sign_in/`,
+  `refresh/`, `social/`, `email/` and `push/`. The routes are the same.
+- **In a project whose `users` module predates this**, the commands that add
+  sign-in code (`create auth --google`, `create security lockout`, `create
+  service email` or `push`…) stop and say so, because the new files would not
+  import. `update` leaves that module and its tests alone.
+- **`create model users <name>` works.** The schemas it added to auth's module
+  used names the file did not import, so the app did not start.
+- **The agent guide knows capabilities**, with a new `moarch-add-capability`
+  skill. Run `moarch-py update ai`, then `moarch-py update
+  skill-add-capability` and `moarch-py update claude-skill-add-capability`.
+
 ## 1.1.0 — 29/12/2026
 
 Commands called wrongly, or in a damaged project, now stop with a message and

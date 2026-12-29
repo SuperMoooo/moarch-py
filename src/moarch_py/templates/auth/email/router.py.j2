@@ -4,8 +4,8 @@ from fastapi import APIRouter, Query, status
 from fastapi.responses import HTMLResponse
 
 from app.modules.users.dependencies import SignedInUserDep
-from app.modules.users.email_flows import EmailFlowsDep
-from app.modules.users.schemas import PasswordForgotRequest, PasswordResetRequest
+from app.modules.users.email.flows import EmailFlowsDep
+from app.modules.users.email.schemas import PasswordForgotRequest, PasswordResetRequest
 
 router = APIRouter()
 

@@ -5,9 +5,10 @@ from fastapi import APIRouter, Depends, Request
 from app.core.config import Settings
 from app.db.session import SessionDep
 from app.modules.users.dependencies import AuthPartsDep
-from app.modules.users.refresh_tokens import RefreshService, RefreshTokens
+from app.modules.users.refresh.tokens import RefreshService, RefreshTokens
 from app.modules.users.repository import RefreshTokenRepository
-from app.modules.users.schemas import RefreshRequest, TokenPair
+from app.modules.users.refresh.schemas import RefreshRequest
+from app.modules.users.sign_in.schemas import TokenPair
 
 
 def get_refresh_service(

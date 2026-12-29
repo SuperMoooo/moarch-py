@@ -13,6 +13,7 @@ from moarch_py import __version__
 from moarch_py.commands import (
     CREATE_TARGETS,
     AddOptionsRequest,
+    CreateCapabilityRequest,
     CreateModelRequest,
     CreateModuleRequest,
     DoctorRequest,
@@ -23,6 +24,7 @@ from moarch_py.commands import (
     VersionPart,
     keys_for,
     run_add_options,
+    run_create_capability,
     run_create_model,
     run_create_module,
     run_doctor,
@@ -36,6 +38,8 @@ from moarch_py.options import Broker, Database, Pagination
 from moarch_py.presets import PRESETS
 from moarch_py.project_files import ProjectFileError
 from moarch_py.scaffold import (
+    CapabilityExistsError,
+    FlatModuleError,
     MissingTargetError,
     ModelExistsError,
     NotAMoarchProjectError,
@@ -67,6 +71,8 @@ _EXPECTED_ERRORS = (
     NotAMoarchProjectError,
     UnknownModuleError,
     ModelExistsError,
+    CapabilityExistsError,
+    FlatModuleError,
     MissingTargetError,
     ProjectFileError,
     UnreadableManifestError,
@@ -173,7 +179,7 @@ def create_module(
         ),
     ] = None,
 ) -> None:
-    """A module: public.py for other modules, plus model, schemas, repository, service, router."""
+    """A module: public.py for other modules, its model and repository, and a crud capability."""
     _run(
         lambda: run_create_module(
             CreateModuleRequest(
@@ -207,6 +213,25 @@ def create_model(
     _run(
         lambda: run_create_model(
             CreateModelRequest(module=module, name=name, project_root=project, dry_run=dry_run)
+        )
+    )
+
+
+@create_app.command("capability")
+def create_capability(
+    module: Annotated[str, typer.Argument(help="The existing module it belongs to: orders.")],
+    name: Annotated[str, typer.Argument(help="What the module will also do: refunds.")],
+    project: Annotated[Path, typer.Option("--project", "-p", help="The project folder.")] = Path(
+        "."
+    ),
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="List what would be written; write nothing.")
+    ] = False,
+) -> None:
+    """A folder in a module for one thing it does: router, schemas, service, mocks and a test."""
+    _run(
+        lambda: run_create_capability(
+            CreateCapabilityRequest(module=module, name=name, project_root=project, dry_run=dry_run)
         )
     )
 

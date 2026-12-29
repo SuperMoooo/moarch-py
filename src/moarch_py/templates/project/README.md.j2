@@ -53,7 +53,8 @@ app/
 ├── api/
 │   ├── health.py    /health and /health/ready
 │   └── v1/router.py every module router, under /api/v1
-└── modules/<name>/  public · models · schemas · repository · service · router · dependencies · mocks
+└── modules/<name>/  public · models · repository · router, and a folder per capability
+    └── crud/        router · schemas · service · dependencies · mocks
 ```
 
 How a request moves through those files is in

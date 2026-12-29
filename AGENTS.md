@@ -17,7 +17,8 @@ Python sibling of the Flutter CLI
 command or flag, check the Flutter README and reuse its word. One deliberate
 difference: here a business area is a **module** (`create module`), because
 generated projects are modular monoliths; `create feature`, the Flutter word,
-stays as a hidden alias.
+stays as a hidden alias. `create capability` has no Flutter counterpart: it adds
+a folder inside a module.
 
 Every file the CLI generates is a **Jinja template** in
 `src/moarch_py/templates/`. Editing a template changes what other people's
@@ -108,6 +109,13 @@ is not flagged.
   so `create module` never edits it. Mind import-linter's syntax: `*` followed
   by `**` in an import expression is rejected; `modules.** -> modules.*.public`
   is the form that works.
+- **A module is split by capability** (docs/adr/0011). `plan_module` writes the
+  shared files and `crud/`; `plan_capability` adds a folder and mounts its router
+  before `crud`'s, whose `/{id}` would match first. A module from before 2.0.0
+  is flat (`scaffold.is_flat_module`): `create model` and `create capability`
+  support it, anything that would write the new layout into it raises
+  `FlatModuleError`. Auth's `users` follows the same layout, so a new sign-in
+  file goes in its capability folder, with its `__init__.py` in the catalog.
 - **Presets** (`presets.py`) only pre-tick and lock options, as in the Flutter
   moarch; nothing records them (docs/adr/0003).
 - **The words** for options, presets, brokers and sign-in are in

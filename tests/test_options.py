@@ -211,7 +211,7 @@ def test_auth_matches_the_flutter_client_paths(tmp_path: Path) -> None:
     users = "app/modules/users"
     routes = "".join(
         files[f"{users}/{name}"]
-        for name in ("router.py", "refresh_router.py", "apple_sign_in.py", "email_router.py")
+        for name in ("sign_in/router.py", "refresh/router.py", "social/apple.py", "email/router.py")
     )
 
     for path in (

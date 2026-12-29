@@ -1,0 +1,14 @@
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.modules.{{ module.package }}.{{ capability.package }}.schemas import {{ capability.class_prefix }}Status
+
+
+class {{ capability.class_prefix }}Service:
+    """Each public method is one unit of work: it commits when it succeeds."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+
+    async def read_status(self) -> {{ capability.class_prefix }}Status:
+        """An example: replace it with the rules of {{ capability.title }}."""
+        return {{ capability.class_prefix }}Status(ready=True)

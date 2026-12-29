@@ -20,7 +20,7 @@ from moarch_py.dependencies import dependencies_for
 from moarch_py.doctor import Finding, FixKind, check_project
 from moarch_py.file_plan import FileConflictError, FilePlan
 from moarch_py.manifest import MANIFEST_FILE, ProjectManifest, hash_content
-from moarch_py.naming import APP_PACKAGE, ModelName, ModuleName, ProjectName
+from moarch_py.naming import APP_PACKAGE, CapabilityName, ModelName, ModuleName, ProjectName
 from moarch_py.options import (
     OPTIONS_BY_KEY,
     Broker,
@@ -48,11 +48,14 @@ from moarch_py.refresh import FileCheck, FileStatus, classify, files_to_write
 from moarch_py.scaffold import (
     PYTHON_VERSION,
     WrittenByNewerError,
+    has_flat_users,
     is_left_to_create,
     is_module_file,
+    is_users_file,
     load_manifest,
     load_writable_manifest,
     options_from_manifest,
+    plan_capability,
     plan_model,
     plan_module,
     plan_options,
@@ -331,7 +334,7 @@ class CreateModuleRequest:
 
 
 def run_create_module(request: CreateModuleRequest) -> None:
-    """`moarch-py create module <name>`: public.py, six layers and tests, registered."""
+    """`moarch-py create module <name>`: the module, its crud capability and tests, registered."""
     root = request.project_root.resolve()
     manifest = load_writable_manifest(root)
     names = ModuleName.of_existing(request.name)
@@ -363,6 +366,9 @@ def run_create_module(request: CreateModuleRequest) -> None:
         console.print("  uv run alembic upgrade head")
     console.print("  uv run pytest")
     console.print("  uv run lint-imports              # modules talk only through public.py")
+    console.print(
+        f"  moarch-py create capability {module.package} <name>    # when it does more than crud"
+    )
 
 
 def _refuse_option_module(manifest: ProjectManifest, module: ModuleName) -> None:
@@ -443,10 +449,43 @@ def run_create_model(request: CreateModelRequest) -> None:
     console.print("\n[bold]Next:[/]")
     console.print(f"  edit the columns in {module_dir}/models.py")
     console.print('  link it to its parent with a ForeignKey("<table>.id") column there')
-    console.print(f"  use {model.model_class}Repository from {module_dir}/service.py")
+    console.print(f"  use {model.model_class}Repository from a service of the module")
     if "migrations" in manifest.stack:
         console.print(f'  uv run alembic revision --autogenerate -m "create {model.table}"')
         console.print("  uv run alembic upgrade head")
+    console.print("  uv run pytest")
+
+
+@dataclass(frozen=True)
+class CreateCapabilityRequest:
+    """Everything `moarch-py create capability` was called with."""
+
+    module: str
+    name: str
+    project_root: Path
+    dry_run: bool
+
+
+def run_create_capability(request: CreateCapabilityRequest) -> None:
+    """`moarch-py create capability <module> <name>`: a folder for one thing the module does."""
+    root = request.project_root.resolve()
+    manifest = load_writable_manifest(root)
+    module = ModuleName.of_existing(request.module)
+    capability = CapabilityName.parse(request.name)
+
+    plan = plan_capability(root, module, capability)
+    if request.dry_run:
+        _print_plan(plan, title=f"Would add {capability.package} to module {module.package}")
+        _refuse_conflicts(plan, force=False)
+        return
+    _write_and_record(root, manifest, plan, force=False)
+
+    folder = f"{APP_PACKAGE}/modules/{module.package}/{capability.package}"
+    console.print(f"{OK} Added [bold]{capability.package}[/] to module {module.package}")
+    console.print(f"  route: /api/v1/{module.url_path}/{capability.url_path}")
+    console.print("\n[bold]Next:[/]")
+    console.print(f"  replace the example in {folder}/service.py, schemas.py and router.py")
+    console.print(f"  moarch-py create model {module.package} <name>    # if it needs a table")
     console.print("  uv run pytest")
 
 
@@ -686,7 +725,13 @@ def run_update(request: UpdateRequest) -> None:
     root = request.project_root.resolve()
     manifest = load_manifest(root)
     options = options_from_manifest(manifest)
-    specs = [spec for spec in CATALOG if spec.when(options)]
+    # A users module from before 2.0.0 has none of the current files to compare.
+    skips_users = has_flat_users(root)
+    specs = [
+        spec
+        for spec in CATALOG
+        if spec.when(options) and not (skips_users and is_users_file(spec.path))
+    ]
     if request.show_list:
         _print_update_names(specs)
         return

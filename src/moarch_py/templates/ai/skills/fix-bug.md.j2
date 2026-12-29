@@ -7,8 +7,9 @@ Never change code to fix a bug you have not seen fail.
 
 | Symptom | Look first in |
 |---|---|
-| 422 that should pass, or bad input accepted | `schemas.py` (field types, `Field` constraints) |
+| 422 that should pass, or bad input accepted | the capability's `schemas.py` (field types, `Field` constraints) |
 | Wrong status code or error shape | the service's `AppError` / `core/errors.py` |
+| A path answers 422 or 404 as if part of it were an id | the module's `router.py`: a capability mounted after `crud` |
 | Wrong data returned | the repository query, then the `Read` schema |
 | A change not saved, or saved half | the service: a missing `commit`, or a commit between two writes |
 | `MissingGreenlet` / lazy-load error | a relationship read after the query without `selectinload` |

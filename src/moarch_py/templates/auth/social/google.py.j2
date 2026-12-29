@@ -4,8 +4,9 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request
 
 from app.core.config import Settings
-from app.modules.users.schemas import GoogleSignInRequest, TokenPair
-from app.modules.users.social_sign_in import (
+from app.modules.users.sign_in.schemas import TokenPair
+from app.modules.users.social.schemas import GoogleSignInRequest
+from app.modules.users.social.sign_in import (
     IdTokenVerifier,
     ProviderAccount,
     SocialSignInDep,

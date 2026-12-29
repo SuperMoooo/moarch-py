@@ -15,9 +15,9 @@ import yaml
 
 from moarch_py import __version__
 from moarch_py.catalog import CATALOG, INSERTS, PROJECT_SKILLS, AnchorInsert, ScaffoldSpec
-from moarch_py.file_plan import FilePlan, insert_at_anchor
+from moarch_py.file_plan import FilePlan, has_anchor, insert_at_anchor, insert_before_line
 from moarch_py.manifest import MANIFEST_FILE, ManifestFormatError, ProjectManifest
-from moarch_py.naming import APP_PACKAGE, ModelName, ModuleName, ProjectName
+from moarch_py.naming import APP_PACKAGE, CapabilityName, ModelName, ModuleName, ProjectName
 from moarch_py.options import Broker, Database, Pagination, ProjectOptions
 from moarch_py.project_files import ProjectFileError, read_project_text
 from moarch_py.render import render, render_text
@@ -90,6 +90,8 @@ def plan_options(
     """
     context = project_context(options, uv_version=uv_version)
     plan = FilePlan(root)
+    if previous is not None and has_flat_users(root):
+        _refuse_new_users_files(options, previous)
 
     def became_true(when: Callable[[ProjectOptions], bool]) -> bool:
         return when(options) and (previous is None or not when(previous))
@@ -118,6 +120,47 @@ def plan_options(
         else:
             plan.edit(path, content)
     return plan
+
+
+class FlatModuleError(Exception):
+    """Raised when a command would mix capability folders into a module made before 2.0.0."""
+
+
+_USERS_DIR = f"{APP_PACKAGE}/modules/users/"
+
+
+def is_flat_module(root: Path, module_package: str) -> bool:
+    """Whether the module keeps its service at the top, as before 2.0.0, not in a capability."""
+    module_dir = root / f"{APP_PACKAGE}/modules/{module_package}"
+    has_capability = any(
+        (module_dir / capability / "service.py").is_file() for capability in _FIRST_CAPABILITIES
+    )
+    return (module_dir / "service.py").is_file() and not has_capability
+
+
+def has_flat_users(root: Path) -> bool:
+    """Whether the project's sign-in code is in the layout from before 2.0.0."""
+    return is_flat_module(root, "users")
+
+
+def is_users_file(path: str) -> bool:
+    """Whether [path] is in the users module or its tests."""
+    return path.startswith((_USERS_DIR, "tests/modules/users/"))
+
+
+def _refuse_new_users_files(options: ProjectOptions, previous: ProjectOptions) -> None:
+    """Stops an option that adds sign-in code importing capability folders `users` lacks."""
+    targets: list[tuple[str, Callable[[ProjectOptions], bool]]] = [
+        *((spec.path, spec.when) for spec in CATALOG),
+        *((insert.path, insert.when) for insert in INSERTS),
+    ]
+    if any(is_users_file(path) and when(options) and not when(previous) for path, when in targets):
+        raise FlatModuleError(
+            f"This option adds code to {_USERS_DIR}, which moarch-py 2 keeps in folders "
+            "(sign_in/, refresh/, social/, email/, push/). Yours has every file at the top, "
+            "as before 2.0.0, so the new code would not import. Move the files into those "
+            "folders first, or add the option by hand."
+        )
 
 
 def render_catalog(options: ProjectOptions, *, uv_version: str | None) -> dict[str, str]:
@@ -200,25 +243,30 @@ def options_from_manifest(manifest: ProjectManifest) -> ProjectOptions:
     )
 
 
+# The capability a module starts with: the generated modules', and auth's.
+_FIRST_CAPABILITIES = ("crud", "sign_in")
+
 # The files `moarch-py create module` writes, relative to the module folder,
 # with the template that renders each.
 _MODULE_FILES: tuple[tuple[str, str], ...] = (
     ("__init__.py", "module/package_init.py.j2"),
     ("public.py", "module/public.py.j2"),
     ("models.py", "module/models.py.j2"),
-    ("schemas.py", "module/schemas.py.j2"),
     ("repository.py", "module/repository.py.j2"),
-    ("service.py", "module/service.py.j2"),
-    ("mocks.py", "module/mocks.py.j2"),
-    ("dependencies.py", "module/dependencies.py.j2"),
     ("router.py", "module/router.py.j2"),
+    ("crud/__init__.py", "module/package_init.py.j2"),
+    ("crud/schemas.py", "module/crud/schemas.py.j2"),
+    ("crud/service.py", "module/crud/service.py.j2"),
+    ("crud/mocks.py", "module/crud/mocks.py.j2"),
+    ("crud/dependencies.py", "module/crud/dependencies.py.j2"),
+    ("crud/router.py", "module/crud/router.py.j2"),
 )
 
 # Its tests, relative to `tests/modules/<module>/`; `{module}` is the module's package.
 _MODULE_TESTS: tuple[tuple[str, str], ...] = (
-    ("test_{module}_api.py", "module/test_api.py.j2"),
+    ("crud/test_{module}_api.py", "module/crud/test_api.py.j2"),
     ("test_{module}_public.py", "module/test_public.py.j2"),
-    ("test_{module}_mocks.py", "module/test_mocks.py.j2"),
+    ("crud/test_{module}_mocks.py", "module/crud/test_mocks.py.j2"),
 )
 
 
@@ -304,6 +352,11 @@ def plan_module(
 
     [pagination] overrides the project's own (`.moarch-py.yaml`) for this module.
     """
+    if is_flat_module(root, module.package):
+        raise FlatModuleError(
+            f"Module '{module.package}' has every file at the top, as before 2.0.0. Generating "
+            "it again would add a second copy of its code in crud/. Remove the module first."
+        )
     _refuse_registered_class(root, module.package, module.model_class)
     context = {
         "name": ProjectName.parse(manifest.name),
@@ -352,13 +405,59 @@ def plan_module(
 
 
 # Where `create model` adds to a module's files: anchor → snippet template.
-# Each snippet uses only imports its file already has, except the repository,
-# which also gets the new model's import at `repository-imports`.
 _MODEL_SNIPPETS: tuple[tuple[str, str, str], ...] = (
     ("models.py", "module-models", "model/models_snippet.py.j2"),
-    ("schemas.py", "module-schemas", "model/schemas_snippet.py.j2"),
     ("repository.py", "module-repositories", "model/repository_snippet.py.j2"),
 )
+
+
+# What each snippet's code uses: the file of a module an option wrote may lack some.
+_MODEL_IMPORTS: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
+    "module-models": (
+        ("sqlalchemy", ("String",)),
+        ("sqlalchemy.orm", ("Mapped", "mapped_column")),
+        (f"{APP_PACKAGE}.db.base", ("Base", "TimestampMixin")),
+    ),
+    "module-repositories": ((f"{APP_PACKAGE}.db.repository", ("BaseRepository",)),),
+    "module-schemas": (
+        ("datetime", ("datetime",)),
+        ("pydantic", ("BaseModel", "ConfigDict", "Field")),
+    ),
+}
+
+
+def _with_imports(source: str, needed: tuple[tuple[str, tuple[str, ...]], ...], path: str) -> str:
+    """[source] with an import, above its first one, for each [needed] name it does not import."""
+    try:
+        statements = ast.parse(source).body
+    except SyntaxError as error:
+        raise ProjectFileError(f"{path} is not valid Python (line {error.lineno}).") from error
+    imports = [node for node in statements if isinstance(node, ast.Import | ast.ImportFrom)]
+    imported = {
+        (node.module, alias.name)
+        for node in imports
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+    }
+    added = [
+        f"from {module} import {', '.join(missing)}\n"
+        for module, names in needed
+        if (missing := [name for name in names if (module, name) not in imported])
+    ]
+    first_import = imports[0].lineno - 1 if imports else 0
+    lines = source.splitlines(keepends=True)
+    return "".join([*lines[:first_import], *added, *lines[first_import:]])
+
+
+def _schemas_file(root: Path, module_dir: str) -> str:
+    """Where a new model's schemas go: the first capability, or the top of a flat module."""
+    folders = [f"{capability}/" for capability in _FIRST_CAPABILITIES]
+    for folder in (*folders, ""):
+        if (root / module_dir / f"{folder}schemas.py").is_file():
+            return f"{folder}schemas.py"
+    raise MissingTargetError(
+        f"{module_dir} has no schemas.py to add the model's schemas to. Restore it from git."
+    )
 
 
 class UnknownModuleError(Exception):
@@ -393,13 +492,12 @@ def plan_model(
 
     context = {"name": project, "model": model, "module_package": module_package}
     plan = FilePlan(root)
-    for file_name, anchor, template in _MODEL_SNIPPETS:
+    schemas = (_schemas_file(root, module_dir), "module-schemas", "model/schemas_snippet.py.j2")
+    for file_name, anchor, template in (*_MODEL_SNIPPETS, schemas):
         path = f"{module_dir}/{file_name}"
         source = plan.files.get(path) or read_project_text(root / path)
-        plan.edit(
-            path,
-            insert_at_anchor(source, anchor, render(template, context), relative_path=path),
-        )
+        content = insert_at_anchor(source, anchor, render(template, context), relative_path=path)
+        plan.edit(path, _with_imports(content, _MODEL_IMPORTS[anchor], path))
 
     module_import_path = f"{APP_PACKAGE}.modules.{module_package}"
     repository_path = f"{module_dir}/repository.py"
@@ -429,3 +527,82 @@ def plan_model(
         render("model/test_repository.py.j2", context),
     )
     return plan
+
+
+_CAPABILITY_FILES = ("schemas", "service", "mocks", "dependencies", "router")
+
+
+class CapabilityExistsError(Exception):
+    """Raised when the module already has a folder of the capability's name."""
+
+
+def plan_capability(root: Path, module: ModuleName, capability: CapabilityName) -> FilePlan:
+    """A capability's folder inside a module, its test and its router's registration.
+
+    It makes no table: the capabilities of a module share its models.py and
+    repository.py, and `create model` adds to those.
+    """
+    module_dir = f"{APP_PACKAGE}/modules/{module.package}"
+    capability_dir = f"{module_dir}/{capability.package}"
+    if not (root / module_dir).is_dir():
+        raise UnknownModuleError(
+            f"No module '{module.package}' in {root / module_dir}. "
+            f"Create it first: moarch-py create module {module.package}"
+        )
+    if (root / capability_dir).exists():
+        raise CapabilityExistsError(f"{capability_dir}/ already exists.")
+
+    context = {"module": module, "capability": capability}
+    plan = FilePlan(root)
+    plan.add(f"{capability_dir}/__init__.py", "")
+    for name in _CAPABILITY_FILES:
+        plan.add(f"{capability_dir}/{name}.py", render(f"capability/{name}.py.j2", context))
+    plan.add(
+        f"tests/modules/{module.package}/{capability.package}/test_{capability.package}_api.py",
+        render("capability/test_api.py.j2", context),
+    )
+    _register_capability(plan, module, capability)
+    return plan
+
+
+def _register_capability(plan: FilePlan, module: ModuleName, capability: CapabilityName) -> None:
+    """Mounts the capability's router ahead of the module's `/{id}` routes, which match first."""
+    router = (
+        f"from {APP_PACKAGE}.modules.{module.package}.{capability.package}.router import router"
+    )
+    module_router = f"{APP_PACKAGE}/modules/{module.package}/router.py"
+    if (plan.root / module_router).is_file():
+        source = read_project_text(plan.root / module_router)
+        if has_anchor(source, "capability-routers"):
+            alias = f"{capability.package}_router"
+            source = insert_at_anchor(
+                source,
+                "capability-router-imports",
+                f"{router} as {alias}",
+                relative_path=module_router,
+            )
+            source = insert_at_anchor(
+                source,
+                "capability-routers",
+                f"router.include_router({alias})",
+                relative_path=module_router,
+            )
+            plan.edit(module_router, source)
+            return
+
+    # A flat module, or one an option wrote, joins no routers of its own.
+    api_router = f"{APP_PACKAGE}/api/v1/router.py"
+    alias = f"{module.package}_{capability.package}_router"
+    source = insert_at_anchor(
+        read_project_text(plan.root / api_router),
+        "router-imports",
+        f"{router} as {alias}",
+        relative_path=api_router,
+    )
+    include = f"api_router.include_router({alias})"
+    module_include = f"api_router.include_router({module.package}_router)"
+    ahead_of_module = insert_before_line(source, module_include, include)
+    plan.edit(
+        api_router,
+        ahead_of_module or insert_at_anchor(source, "routers", include, relative_path=api_router),
+    )

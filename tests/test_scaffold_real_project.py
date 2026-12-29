@@ -50,6 +50,8 @@ def test_a_generated_project_passes_its_own_checks(
         assert added.exit_code == 0, added.output
     lines = runner.invoke(app, ["create", "model", "orders", "order_lines", "-p", str(project)])
     assert lines.exit_code == 0, lines.output
+    refunds = runner.invoke(app, ["create", "capability", "orders", "refunds", "-p", str(project)])
+    assert refunds.exit_code == 0, refunds.output
     invoices = project / "app/modules/invoices"
     (invoices / "uses_orders.py").write_text(_USES_ORDERS_PUBLICLY, encoding="utf-8")
 
@@ -94,6 +96,8 @@ def test_a_preset_project_with_every_option_passes_its_own_checks(
         ["create", "realtime", "websockets", "sse"],
         ["create", "service", "cache", "storage", "push"],
         ["create", "module", "orders"],
+        ["create", "capability", "users", "avatars"],
+        ["create", "model", "users", "profiles"],
     ):
         added = runner.invoke(app, [*command, "-p", project])
         assert added.exit_code == 0, added.output
@@ -181,6 +185,11 @@ def test_a_project_from_1_0_0_is_brought_up_to_date(
     assert (project / ".github/dependabot.yml").exists()
     invoices = runner.invoke(app, ["create", "module", "invoices", *at_project])
     assert invoices.exit_code == 0, invoices.output
+
+    # orders is flat, as 1.0.0 wrote it: both commands still add to it.
+    for arguments in (["model", "orders", "order_lines"], ["capability", "orders", "refunds"]):
+        added = runner.invoke(app, ["create", *arguments, *at_project])
+        assert added.exit_code == 0, added.output
 
     healthy = runner.invoke(app, ["doctor", *at_project])
     assert healthy.exit_code == 0, healthy.output

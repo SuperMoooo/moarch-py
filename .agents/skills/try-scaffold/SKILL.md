@@ -16,7 +16,7 @@ uv run python -m pytest -m scaffold
 ```
 
 generates a Postgres and a SQLite project with `--all`, adds two modules (one
-using the other through `public.py`) and a second model to one of them, and runs `ruff format --check`,
+using the other through `public.py`) and a second model and a capability to one of them, and runs `ruff format --check`,
 `ruff check`, `mypy app`, import-linter and `pytest` in each; then checks
 import-linter fails on an import past `public.py`.
 
@@ -29,6 +29,7 @@ cd demo-api
 uv run --project <repo> python -m moarch_py create module orders
 uv run --project <repo> python -m moarch_py create module order_items
 uv run --project <repo> python -m moarch_py create model orders order_lines
+uv run --project <repo> python -m moarch_py create capability orders refunds
 uv run python -m ruff format --check . && uv run python -m ruff check . && uv run python -m mypy app && uv run python -m pytest
 # import-linter has no `python -m` entry point; this is what `lint-imports` runs:
 uv run python -c "from importlinter.cli import lint_imports_command; lint_imports_command()"

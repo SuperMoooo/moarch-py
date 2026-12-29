@@ -1,0 +1,20 @@
+from typing import Annotated
+
+from fastapi import Depends, Request
+
+from app.core.config import Settings
+from app.db.session import SessionDep
+from app.modules.{{ module.package }}.{{ capability.package }}.mocks import {{ capability.class_prefix }}MockService
+from app.modules.{{ module.package }}.{{ capability.package }}.service import {{ capability.class_prefix }}Service
+
+
+def get_{{ capability.package }}_service(session: SessionDep, request: Request) -> {{ capability.class_prefix }}Service:
+    """A service on this request's session; FastAPI calls it once per request."""
+    # Not get_settings(): tests build apps with their own settings.
+    settings: Settings = request.app.state.settings
+    if settings.mock_responses:
+        return {{ capability.class_prefix }}MockService()
+    return {{ capability.class_prefix }}Service(session)
+
+
+{{ capability.class_prefix }}ServiceDep = Annotated[{{ capability.class_prefix }}Service, Depends(get_{{ capability.package }}_service)]

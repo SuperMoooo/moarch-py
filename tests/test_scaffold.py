@@ -191,15 +191,23 @@ def test_a_module_writes_every_layer_and_registers_at_both_anchors(tmp_path: Pat
     plan = plan_module(tmp_path, manifest, ModuleName.parse("order_items"))
 
     module_dir = "app/modules/order_items"
-    for layer in ("public", "models", "schemas", "repository", "service", "dependencies", "router"):
+    for layer in (
+        "public",
+        "models",
+        "repository",
+        "router",
+        "crud/schemas",
+        "crud/service",
+        "crud/router",
+    ):
         ast.parse(plan.files[f"{module_dir}/{layer}.py"])
-    assert "tests/modules/order_items/test_order_items_api.py" in plan.files
+    assert "tests/modules/order_items/crud/test_order_items_api.py" in plan.files
     ast.parse(plan.files["tests/modules/order_items/test_order_items_public.py"])
     router = plan.files["app/api/v1/router.py"]
     assert "api_router.include_router(order_items_router)" in router
     models = plan.files["app/db/models.py"]
     assert "from app.modules.order_items.models import OrderItem" in models
-    assert '@router.get("/{order_item_id}")' in plan.files[f"{module_dir}/router.py"]
+    assert '@router.get("/{order_item_id}")' in plan.files[f"{module_dir}/crud/router.py"]
 
 
 def test_public_hands_out_a_schema_and_never_the_model(tmp_path: Path) -> None:
@@ -228,12 +236,12 @@ def test_a_module_can_answer_from_mocks_when_no_data_exists(tmp_path: Path) -> N
 
     files = plan_module(tmp_path, manifest, ModuleName.parse("orders")).files
 
-    mocks = files["app/modules/orders/mocks.py"]
+    mocks = files["app/modules/orders/crud/mocks.py"]
     assert "class OrderMockService(OrderService):" in mocks
     assert "def sample_orders() -> list[Order]:" in mocks
-    dependencies = files["app/modules/orders/dependencies.py"]
+    dependencies = files["app/modules/orders/crud/dependencies.py"]
     assert "if settings.mock_responses:\n        return OrderMockService()" in dependencies
-    ast.parse(files["tests/modules/orders/test_orders_mocks.py"])
+    ast.parse(files["tests/modules/orders/crud/test_orders_mocks.py"])
 
 
 def _module_files(root: Path, pagination: Pagination | None = None) -> dict[str, str]:
@@ -248,21 +256,21 @@ def _module_files(root: Path, pagination: Pagination | None = None) -> dict[str,
 def test_a_module_pages_by_offset_unless_told_otherwise(tmp_path: Path) -> None:
     files = _module_files(tmp_path)
 
-    router = files["app/modules/orders/router.py"]
+    router = files["app/modules/orders/crud/router.py"]
     assert "offset: Annotated[int, Query(ge=0)] = 0," in router
-    assert "total: int" in files["app/modules/orders/schemas.py"]
-    assert "pagination" not in files["app/modules/orders/service.py"]
+    assert "total: int" in files["app/modules/orders/crud/schemas.py"]
+    assert "pagination" not in files["app/modules/orders/crud/service.py"]
 
 
 @pytest.mark.parametrize(
     "path",
     [
-        "app/modules/orders/router.py",
-        "app/modules/orders/schemas.py",
-        "app/modules/orders/service.py",
-        "app/modules/orders/mocks.py",
-        "tests/modules/orders/test_orders_api.py",
-        "tests/modules/orders/test_orders_mocks.py",
+        "app/modules/orders/crud/router.py",
+        "app/modules/orders/crud/schemas.py",
+        "app/modules/orders/crud/service.py",
+        "app/modules/orders/crud/mocks.py",
+        "tests/modules/orders/crud/test_orders_api.py",
+        "tests/modules/orders/crud/test_orders_mocks.py",
     ],
 )
 def test_a_cursor_module_renders_valid_python(tmp_path: Path, path: str) -> None:
@@ -272,13 +280,13 @@ def test_a_cursor_module_renders_valid_python(tmp_path: Path, path: str) -> None
 def test_a_cursor_module_hands_out_next_cursor_instead_of_a_total(tmp_path: Path) -> None:
     files = _module_files(tmp_path, Pagination.CURSOR)
 
-    router = files["app/modules/orders/router.py"]
+    router = files["app/modules/orders/crud/router.py"]
     assert "cursor: Annotated[str | None, Query(max_length=200)] = None," in router
     assert "offset" not in router
-    schemas = files["app/modules/orders/schemas.py"]
+    schemas = files["app/modules/orders/crud/schemas.py"]
     assert "next_cursor: str | None" in schemas
     assert "total: int" not in schemas
-    service = files["app/modules/orders/service.py"]
+    service = files["app/modules/orders/crud/service.py"]
     assert "self.repository.list_after(decode_cursor(cursor), limit=limit + 1)" in service
 
 
@@ -295,7 +303,7 @@ def test_a_project_recorded_as_cursor_gives_its_modules_cursors(tmp_path: Path) 
 
     files = plan_module(tmp_path, loaded, ModuleName.parse("orders")).files
 
-    assert "next_cursor" in files["app/modules/orders/schemas.py"]
+    assert "next_cursor" in files["app/modules/orders/crud/schemas.py"]
 
 
 def test_a_manifest_from_before_pagination_pages_by_offset(tmp_path: Path) -> None:
@@ -467,13 +475,17 @@ def test_a_model_joins_its_module_files_at_their_anchors(tmp_path: Path) -> None
     plan = plan_model(tmp_path, manifest, "orders", ModelName.parse("order_lines"))
 
     module_dir = "app/modules/orders"
-    for layer in ("models", "schemas", "repository"):
-        source = plan.files[f"{module_dir}/{layer}.py"]
+    for file, anchor in (
+        ("models", "models"),
+        ("crud/schemas", "schemas"),
+        ("repository", "repositories"),
+    ):
+        source = plan.files[f"{module_dir}/{file}.py"]
         ast.parse(source)
-        assert f"# moarch:module-{'repositories' if layer == 'repository' else layer}" in source
+        assert f"# moarch:module-{anchor}" in source
     assert "class Order(" in plan.files[f"{module_dir}/models.py"]
     assert '__tablename__ = "order_lines"' in plan.files[f"{module_dir}/models.py"]
-    assert "class OrderLineRead(BaseModel):" in plan.files[f"{module_dir}/schemas.py"]
+    assert "class OrderLineRead(BaseModel):" in plan.files[f"{module_dir}/crud/schemas.py"]
     repository = plan.files[f"{module_dir}/repository.py"]
     assert "from app.modules.orders.models import OrderLine\n" in repository
     assert "class OrderLineRepository(BaseRepository[OrderLine]):" in repository

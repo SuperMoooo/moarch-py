@@ -5,14 +5,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import ConflictError
 from app.modules.users.models import User
 from app.modules.users.parts import AuthParts
-from app.modules.users.passwords import hash_password
+from app.modules.users.sign_in.passwords import hash_password
 from app.modules.users.repository import (
     DeviceTokenRepository,
     LinkedIdentityRepository,
     UserRepository,
 )
-from app.modules.users.service import AuthService
-from app.modules.users.social_sign_in import InvalidIdTokenError, ProviderAccount, SocialSignIn
+from app.modules.users.sign_in.service import AuthService
+from app.modules.users.social.sign_in import InvalidIdTokenError, ProviderAccount, SocialSignIn
 
 
 def _social(app: FastAPI, session: AsyncSession) -> SocialSignIn:

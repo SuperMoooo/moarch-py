@@ -10,6 +10,15 @@ One business area of a generated project, with its own layers and a `public.py`
 that is the only thing other modules may import.
 _Avoid_: Feature (kept only as a hidden alias), app, domain
 
+**Capability**:
+One thing a module does, in a folder of its own: refunds in orders. It is
+private to its module and makes no sense without it.
+_Avoid_: Submodule, feature, part, use case
+
+**Flat module**:
+A module from before capabilities, with every file at its top.
+_Avoid_: Old module, legacy module
+
 **Checklist option**:
 One thing `init` can generate, ticked or not, that a project either has or does not.
 _Avoid_: Flag, feature toggle, add-on

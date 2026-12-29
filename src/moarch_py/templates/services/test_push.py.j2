@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from httpx import AsyncClient
 
 from app.core.google_service_account import GoogleServiceAccount
-from app.modules.users.push import FcmPushSender, PushNotification, PushNotifier
+from app.modules.users.push.sender import FcmPushSender, PushNotification, PushNotifier
 
 _KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 SERVICE_ACCOUNT = {
