@@ -1,6 +1,6 @@
 [project]
 name = "moarch-py"
-version = "2.0.0"
+version = "2.0.1"
 description = "FastAPI CLI — scaffold a modular-monolith FastAPI project on uv, SQLAlchemy and Alembic, with your own conventions."
 readme = "README.md"
 license = "MIT"
