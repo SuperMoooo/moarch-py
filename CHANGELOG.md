@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.1 — 29/12/2026
+
+- **Generated workflows use current actions**: `actions/checkout` 7.0.1 and
+  `astral-sh/setup-uv` 10.4.2, which no longer run on the deprecated Node 20.
+  In an existing project, run `moarch-py update`.
+- **Newer minimum versions** of moarch-py's own dependencies: `pyyaml` 6.0.5,
+  `tomlkit` 0.15.3 and `typer` 0.29.5.
+
 ## 2.0.0 — 29/12/2026
 
 A module is organised by what it does (docs/adr/0011). Nothing moves in an
