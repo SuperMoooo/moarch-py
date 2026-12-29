@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
+from rich.markup import escape
 
 from moarch_py import __version__
 from moarch_py.commands import (
@@ -33,11 +34,14 @@ from moarch_py.file_plan import AnchorNotFoundError, FileConflictError
 from moarch_py.naming import InvalidNameError
 from moarch_py.options import Broker, Database, Pagination
 from moarch_py.presets import PRESETS
+from moarch_py.project_files import ProjectFileError
 from moarch_py.scaffold import (
     MissingTargetError,
     ModelExistsError,
     NotAMoarchProjectError,
     UnknownModuleError,
+    UnreadableManifestError,
+    WrittenByNewerError,
 )
 from moarch_py.terminal import FAILED, error_console, make_output_safe
 from moarch_py.uv_runner import CommandFailedError, ToolMissingError
@@ -47,7 +51,6 @@ app = typer.Typer(
     name="moarch-py",
     help="Scaffold and grow modular-monolith FastAPI projects on uv.",
     no_args_is_help=True,
-    add_completion=False,
 )
 create_app = typer.Typer(help="Add a piece to an existing moarch-py project.", no_args_is_help=True)
 app.add_typer(create_app, name="create")
@@ -65,6 +68,9 @@ _EXPECTED_ERRORS = (
     UnknownModuleError,
     ModelExistsError,
     MissingTargetError,
+    ProjectFileError,
+    UnreadableManifestError,
+    WrittenByNewerError,
     ToolMissingError,
     # ruff or uv failing inside the project (update, doctor, release bump).
     CommandFailedError,
@@ -412,7 +418,7 @@ def _run(command: Callable[[], None]) -> None:
     try:
         command()
     except _EXPECTED_ERRORS as error:
-        error_console.print(f"{FAILED} {error}")
+        error_console.print(f"{FAILED} {escape(str(error))}")
         raise typer.Exit(code=1) from error
     except WizardCancelledError:
         error_console.print("Cancelled; nothing was written.")

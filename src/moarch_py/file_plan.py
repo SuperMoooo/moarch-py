@@ -10,6 +10,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from moarch_py.project_files import refuse_paths_outside, write_project_text
+
 
 class FileConflictError(Exception):
     """Raised when a planned file already exists and `--force` was not given."""
@@ -45,7 +47,7 @@ class FilePlan:
             if relative_path in self.edits:
                 continue
             target = self.root / relative_path
-            if target.exists() and target.read_text(encoding="utf-8") != content:
+            if target.exists() and not _has_text(target, content):
                 clashing.append(relative_path)
         return clashing
 
@@ -58,13 +60,17 @@ class FilePlan:
         clashing = self.conflicts()
         if clashing and not force:
             raise FileConflictError(clashing)
+        refuse_paths_outside(self.root, self.files)
         for relative_path, content in self.files.items():
-            target = self.root / relative_path
-            target.parent.mkdir(parents=True, exist_ok=True)
-            # newline="\n": generated files use LF on Windows too, so a
-            # project committed from Windows has no CRLF churn in git.
-            target.write_text(content, encoding="utf-8", newline="\n")
+            write_project_text(self.root, relative_path, content)
         return list(self.files)
+
+
+def _has_text(path: Path, content: str) -> bool:
+    try:
+        return path.read_text(encoding="utf-8") == content
+    except (UnicodeDecodeError, OSError):
+        return False
 
 
 class AnchorNotFoundError(Exception):

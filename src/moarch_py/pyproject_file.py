@@ -14,6 +14,7 @@ from tomlkit.items import Table
 
 from moarch_py.naming import APP_PACKAGE
 from moarch_py.options import ProjectOptions
+from moarch_py.project_files import parse_project_toml, read_project_toml
 
 
 def _table(document: tomlkit.TOMLDocument | Table, key: str) -> Table:
@@ -38,7 +39,9 @@ def build_pyproject(
     dev) is written only when `uv add` will not run (`--no-install`), so the
     file still lists what the project needs.
     """
-    document = tomlkit.parse(existing) if existing else tomlkit.document()
+    document = (
+        parse_project_toml(existing, Path("pyproject.toml")) if existing else tomlkit.document()
+    )
 
     project = _table(document, "project")
     project.setdefault("name", options.name.distribution)
@@ -48,9 +51,8 @@ def build_pyproject(
     project["requires-python"] = f">={python_version}"
     if unpinned_dependencies:
         runtime, development = unpinned_dependencies
-        project["dependencies"] = runtime
-        groups = _table(document, "dependency-groups")
-        groups["dev"] = development
+        _add_requirements(project, "dependencies", runtime)
+        _add_requirements(_table(document, "dependency-groups"), "dev", development)
     else:
         project.setdefault("dependencies", [])
 
@@ -70,6 +72,36 @@ def build_pyproject(
     pytest_table["ini_options"] = _pytest_config()
     tool["importlinter"] = _import_linter_config(APP_PACKAGE)
     return tomlkit.dumps(document)
+
+
+def _add_requirements(table: Table, key: str, requirements: list[str]) -> None:
+    """Appends [requirements] to the list at [key], keeping what the project already lists."""
+    listed = table.setdefault(key, [])
+    listed.extend([item for item in requirements if item not in listed])
+
+
+# Build backends `uv init` writes; the project's owner did not choose them.
+_DEFAULT_BUILD_BACKENDS = ("hatchling.build", "uv_build")
+
+
+def replaced_settings(existing: str, generated: str) -> list[str]:
+    """The settings tables of [existing] that [generated] would overwrite with other values."""
+    path = Path("pyproject.toml")
+    before = parse_project_toml(existing, path).unwrap()
+    after = parse_project_toml(generated, path).unwrap()
+    tools_before, tools_after = before.get("tool", {}), after["tool"]
+    replaced = [
+        f"[tool.{name}]"
+        for name in ("hatch", "ruff", "mypy", "importlinter")
+        if name in tools_before and tools_before[name] != tools_after[name]
+    ]
+    pytest_before = tools_before.get("pytest", {}).get("ini_options")
+    if pytest_before is not None and pytest_before != tools_after["pytest"]["ini_options"]:
+        replaced.append("[tool.pytest.ini_options]")
+    backend = before.get("build-system", {}).get("build-backend")
+    if backend is not None and backend not in _DEFAULT_BUILD_BACKENDS:
+        replaced.append("[build-system]")
+    return replaced
 
 
 def _drop_uv_script_mode(tool: Table) -> None:
@@ -181,7 +213,7 @@ def _read_project_field(project_root: Path, field: str) -> str | None:
     path = project_root / "pyproject.toml"
     if not path.exists():
         return None
-    document = tomlkit.parse(path.read_text(encoding="utf-8"))
+    document = read_project_toml(path)
     project = document.get("project")
     if project is None or field not in project:
         return None

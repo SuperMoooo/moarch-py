@@ -1,0 +1,29 @@
+name: Audit
+
+# Apart from CI, so a vulnerability published today does not fail an unrelated pull request.
+on:
+  push:
+    branches: [main]
+    paths: [uv.lock]
+  pull_request:
+    paths: [uv.lock]
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Known vulnerabilities in uv.lock
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+      - name: List the locked packages
+        run: uv export --locked --no-emit-project --quiet --output-file audit-requirements.txt
+      - name: Audit
+        run: uvx pip-audit==2.10.1 --disable-pip --require-hashes --requirement audit-requirements.txt

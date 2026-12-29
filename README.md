@@ -15,6 +15,8 @@ uvx moarch-py init my-api          # run once without installing
 uv tool install moarch-py          # or install the `moarch-py` command
 ```
 
+`moarch-py --install-completion` adds Tab completion to your shell.
+
 It needs [uv](https://docs.astral.sh/uv/). Generated projects target
 Python 3.12+.
 
@@ -96,6 +98,22 @@ committing.
 
 `release bump` works in any uv project and never commits or tags.
 
+### What a command refuses
+
+A refused command says why, exits 1 and leaves the project as it was:
+
+- `--force` stops while a file it would replace has changes git does not have;
+  commit or stash them first. Outside a git repository there is no such check.
+- `create module` and `create model` reject a name that would generate broken
+  code (`classes`, `strings`), a model class the project already has, and a
+  module an option wrote (`users` from `create auth`), even with `--force`.
+- `create`, `update` and `doctor --fix` do not write to a project a newer
+  moarch-py last wrote.
+- `init` does not run in your home folder, and needs `--force` to replace
+  `pyproject.toml` settings of your own such as `[tool.ruff]`.
+- `--dry-run` exits 1 where the real run would stop on an existing file,
+  marked `!` in the list.
+
 Coming next, with the same syntax as the Flutter moarch:
 `create auth --github`, `create version v2` and `create tests`.
 
@@ -127,6 +145,8 @@ shop-api/
 ├── Dockerfile · .dockerignore · docker-compose.yml      multi-stage uv build, non-root, healthcheck
 ├── alembic.ini · migrations/                            async env, ruff-formatted revisions
 ├── .github/workflows/ci.yml                             ruff, mypy, import-linter, pytest, migrations on a real DB, image build
+├── .github/workflows/audit.yml                          known vulnerabilities in uv.lock, weekly and when it changes
+├── .github/dependabot.yml                               monthly updates of packages, actions and the Docker image
 ├── .pre-commit-config.yaml                              ruff and import-linter through uv
 ├── .vscode/                                             Ruff as formatter + linter on save
 ├── AGENTS.md · CLAUDE.md · .agents/skills/ · .claude/   the AI agent guide
@@ -280,9 +300,12 @@ procedures (add a template, try a real scaffold, release).
 
 ```bash
 uv sync
-uv run python -m pytest                 # every option, preset and combination, a few seconds
+uv run python -m pytest                 # every option, preset and combination, under a minute
+uv run python -m pytest --cov           # the same, with the lines no test reaches
 uv run python -m pytest -m scaffold     # real projects: install, ruff, mypy, pytest
 ```
+
+Found a vulnerability? See [SECURITY.md](SECURITY.md) before opening an issue.
 
 ## License
 

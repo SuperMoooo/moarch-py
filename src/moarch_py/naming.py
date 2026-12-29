@@ -27,6 +27,28 @@ _ACRONYMS = frozenset(
 )
 
 
+# Names the module templates already use: a module or model of the same name
+# generates code that does not import, type-check or run.
+_TAKEN_CLASS_NAMES = frozenset(
+    {
+        "AsyncSession",
+        "Base",
+        "BaseRepository",
+        "Mapped",
+        "NotFoundError",
+        "String",
+        "TimestampMixin",
+    }
+)
+_TAKEN_ROW_NAMES = frozenset({"data", "field", "self", "session", "setattr"})
+_TAKEN_LIST_NAMES = frozenset({"len", "limit", "offset", "total"})
+# Windows opens a device, not a folder or file, for these names.
+_WINDOWS_DEVICES = frozenset(
+    {"aux", "con", "nul", "prn"}
+    | {f"{port}{number}" for port in ("com", "lpt") for number in range(1, 10)}
+)
+
+
 def _title_word(word: str) -> str:
     return word.upper() if word in _ACRONYMS else word.capitalize()
 
@@ -58,7 +80,7 @@ def singular(word: str) -> str:
         return word[:-3] + "y"
     if word.endswith(("sses", "xes", "ches", "shes")):
         return word[:-2]
-    if word.endswith("s") and not word.endswith("ss"):
+    if word.endswith("s") and not word.endswith("ss") and len(word) > 1:
         return word[:-1]
     return word
 
@@ -67,7 +89,26 @@ def _ensure_identifier(identifier: str, raw_name: str) -> str:
     """Rejects a name that is a Python keyword (`class`, `import`) once joined."""
     if keyword.iskeyword(identifier):
         raise InvalidNameError(f"'{raw_name}' is a Python keyword and cannot name a package.")
+    if identifier in _WINDOWS_DEVICES:
+        raise InvalidNameError(
+            f"'{raw_name}' is a reserved device name on Windows: no folder can have it."
+        )
     return identifier
+
+
+def _taken_name_error(name: str, raw_name: str) -> InvalidNameError:
+    return InvalidNameError(
+        f"'{raw_name}' becomes `{name}` in the generated code, which already means something "
+        "else there. Use a more specific name: 'training_sessions' rather than 'sessions'."
+    )
+
+
+def _refuse_unusable_model(names: ModuleName, raw_name: str) -> None:
+    """Rejects a name whose class or row variable is a keyword or taken by the templates."""
+    if names.model_class in _TAKEN_CLASS_NAMES or keyword.iskeyword(names.model_class):
+        raise _taken_name_error(names.model_class, raw_name)
+    if keyword.iskeyword(names.singular_snake):
+        raise _taken_name_error(names.singular_snake, raw_name)
 
 
 @dataclass(frozen=True)
@@ -123,7 +164,18 @@ class ModuleName:
 
     @classmethod
     def parse(cls, raw_name: str) -> ModuleName:
-        """Builds every form of the module name from what the user typed."""
+        """Builds every form of a new module's name; InvalidNameError if its code would break."""
+        names = cls.of_existing(raw_name)
+        _refuse_unusable_model(names, raw_name)
+        if names.singular_snake in _TAKEN_ROW_NAMES:
+            raise _taken_name_error(names.singular_snake, raw_name)
+        if names.package in _TAKEN_LIST_NAMES:
+            raise _taken_name_error(names.package, raw_name)
+        return names
+
+    @classmethod
+    def of_existing(cls, raw_name: str) -> ModuleName:
+        """Every form of a module's name, without judging whether it suits a new module."""
         words = _words(raw_name)
         singular_words = [*words[:-1], singular(words[-1])]
         package = _ensure_identifier("_".join(words), raw_name)
@@ -157,7 +209,8 @@ class ModelName:
     @classmethod
     def parse(cls, raw_name: str) -> ModelName:
         """Builds every form of the model name from what the user typed."""
-        module = ModuleName.parse(raw_name)
+        module = ModuleName.of_existing(raw_name)
+        _refuse_unusable_model(module, raw_name)
         return cls(
             table=module.table,
             model_class=module.model_class,

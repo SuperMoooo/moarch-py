@@ -1,5 +1,42 @@
 # Changelog
 
+## 1.1.0 — 29/12/2026
+
+Commands called wrongly, or in a damaged project, now stop with a message and
+change nothing, and generated projects watch their own dependencies. In an
+existing project run `moarch-py update`, then `moarch-py update dependency-audit` and
+`moarch-py update dependabot` to add the two new files.
+
+- **Projects with CI get Dependabot and an audit.** `.github/dependabot.yml`
+  opens one grouped pull request a month for packages, actions and the Docker
+  image; `.github/workflows/audit.yml` checks `uv.lock` for known
+  vulnerabilities every week and whenever it changes.
+- **Generated workflows are hardened**: actions are pinned to a commit, and the
+  workflow token can only read the repository.
+- **Shell completion**: `moarch-py --install-completion`.
+- **Python 3.14** is tested and supported.
+- **`SECURITY.md`** says how to report a vulnerability.
+
+- **`--force` no longer loses uncommitted work.** `init`, `create module` and
+  `update` stop when a file they would replace has uncommitted changes; commit
+  or stash them first. Scripts that force over a dirty tree need that step.
+- **`create module --force` cannot replace an option's module.**
+  `create module users --force` used to overwrite the sign-in code.
+- **`init` in an existing project keeps its packages.** With `--no-install` it
+  dropped the dependencies already in `pyproject.toml`. It also needs `--force`
+  now to replace your own `[tool.ruff]`, `[tool.mypy]`, pytest, hatch,
+  import-linter or build settings.
+- **Names that generated broken code are refused**: `classes`, `strings`, a
+  module called `sessions` or `fields`, Windows device names such as `con`, and
+  a model class another module already defines.
+- **`--dry-run` reports conflicts** and exits 1 where the real run would.
+- **Clear messages instead of tracebacks** for a damaged `.moarch-py.yaml`, a
+  file that is missing, not UTF-8 or not valid TOML, and names with brackets.
+- **`create` refuses a project a newer moarch-py wrote**, as `update` did.
+- **Security:** on Windows, a `uv` or `git` program lying in the current folder
+  is never run; no command writes generated files through a link that leaves the
+  project; and `init` refuses your home folder.
+
 ## 1.0.0 — 23/12/2026
 
 Generated code moves from `src/<name>/` to `app/` (docs/adr/0010).

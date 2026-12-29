@@ -139,6 +139,12 @@ def test_update_doctor_and_release_bump_keep_a_real_project_current(
     review = runner.invoke(app, ["update", *at_project])
     assert review.exit_code == 1, review.output
     assert main.read_text(encoding="utf-8") == "# the owner's main.py\n"
+    refused = runner.invoke(app, ["update", "--force", *at_project])
+    assert refused.exit_code == 1, refused.output
+    assert main.read_text(encoding="utf-8") == "# the owner's main.py\n"
+    identity = ["-c", "user.name=Test", "-c", "user.email=test@example.com"]
+    _run(["git", "add", "-A"], project)
+    _run(["git", *identity, "commit", "-qm", "work"], project)
     forced = runner.invoke(app, ["update", "--force", *at_project])
     assert forced.exit_code == 0, forced.output
     assert main.read_text(encoding="utf-8") == template_main
@@ -153,6 +159,36 @@ def test_update_doctor_and_release_bump_keep_a_real_project_current(
     assert bumped.exit_code == 0, bumped.output
     assert 'version = "0.2.0"' in (project / "pyproject.toml").read_text(encoding="utf-8")
     assert "## 0.2.0 — " in (project / "CHANGELOG.md").read_text(encoding="utf-8")
+
+
+def test_a_project_from_1_0_0_is_brought_up_to_date(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    released = ["uvx", "--from", "moarch-py==1.0.0", "python", "-m", "moarch_py"]
+    _run([*released, "init", "demo-api", "--all"], tmp_path)
+    project = tmp_path / "demo-api"
+    _run([*released, "create", "module", "orders"], project)
+    runner = CliRunner()
+    at_project = ["-p", str(project)]
+
+    updated = runner.invoke(app, ["update", *at_project])
+    assert updated.exit_code == 0, updated.output
+    for name in ("dependency-audit", "dependabot"):
+        assert f"moarch-py update {name}" in updated.output
+        added = runner.invoke(app, ["update", name, *at_project])
+        assert added.exit_code == 0, added.output
+    assert (project / ".github/dependabot.yml").exists()
+    invoices = runner.invoke(app, ["create", "module", "invoices", *at_project])
+    assert invoices.exit_code == 0, invoices.output
+
+    healthy = runner.invoke(app, ["doctor", *at_project])
+    assert healthy.exit_code == 0, healthy.output
+    python = ["uv", "run", "python", "-m"]
+    _run([*python, "ruff", "format", "--check", "."], project)
+    _run([*python, "ruff", "check", "."], project)
+    _run([*python, "mypy", "app"], project)
+    _run([*python, "pytest", "-q"], project)
 
 
 def _pretend_written(project: Path, path: str, content: str) -> None:

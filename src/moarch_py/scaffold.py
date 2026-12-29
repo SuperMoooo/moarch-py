@@ -6,16 +6,20 @@ writes, and lets the tests check every option combination in milliseconds.
 
 from __future__ import annotations
 
+import ast
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 from moarch_py import __version__
 from moarch_py.catalog import CATALOG, INSERTS, PROJECT_SKILLS, AnchorInsert, ScaffoldSpec
 from moarch_py.file_plan import FilePlan, insert_at_anchor
-from moarch_py.manifest import MANIFEST_FILE, ProjectManifest
+from moarch_py.manifest import MANIFEST_FILE, ManifestFormatError, ProjectManifest
 from moarch_py.naming import APP_PACKAGE, ModelName, ModuleName, ProjectName
 from moarch_py.options import Broker, Database, Pagination, ProjectOptions
+from moarch_py.project_files import ProjectFileError, read_project_text
 from moarch_py.render import render, render_text
 
 # The version generated projects target. 3.12 is the most widely used Python
@@ -159,7 +163,7 @@ def _read(root: Path, path: str, anchor: str) -> str:
             f"{path} does not exist, so `# moarch:{anchor}` cannot be found in it. "
             "Restore the file (moarch-py writes it at init), then run the command again."
         )
-    return target.read_text(encoding="utf-8")
+    return read_project_text(target)
 
 
 class MissingTargetError(Exception):
@@ -222,15 +226,72 @@ class NotAMoarchProjectError(Exception):
     """Raised when a command that needs `.moarch-py.yaml` runs outside a moarch-py project."""
 
 
+class UnreadableManifestError(Exception):
+    """Raised when `.moarch-py.yaml` exists but does not describe a project."""
+
+
 def load_manifest(root: Path) -> ProjectManifest:
-    """The project's manifest, or NotAMoarchProjectError with what to do instead."""
-    manifest = ProjectManifest.load(root)
+    """The project's manifest, checked; an error that says what to do when there is none."""
+    try:
+        manifest = ProjectManifest.load(root)
+    except (yaml.YAMLError, ManifestFormatError) as error:
+        raise UnreadableManifestError(_unreadable_manifest_message(error)) from error
     if manifest is None:
         raise NotAMoarchProjectError(
             f"No {MANIFEST_FILE} in {root}. Run this inside a project made by "
             "`moarch-py init`, or run `moarch-py init` here first."
         )
+    try:
+        options_from_manifest(manifest)
+        Pagination(manifest.pagination)
+    except (KeyError, ValueError) as error:
+        if manifest.is_written_by_newer():
+            raise WrittenByNewerError(manifest.version) from error
+        raise UnreadableManifestError(_unreadable_manifest_message(error)) from error
     return manifest
+
+
+def _unreadable_manifest_message(error: Exception) -> str:
+    return (
+        f"{MANIFEST_FILE} cannot be read ({error}). Restore it from git; "
+        "moarch-py cannot tell generated files from edited ones without it."
+    )
+
+
+class WrittenByNewerError(Exception):
+    """Raised before an older moarch-py writes to a project a newer one last wrote."""
+
+    def __init__(self, version: str) -> None:
+        super().__init__(
+            f"This project was last written by moarch-py {version}, and this is "
+            f"{__version__}. Upgrade first: uv tool upgrade moarch-py"
+        )
+
+
+def load_writable_manifest(root: Path) -> ProjectManifest:
+    """The project's manifest, for a command that writes; refuses one from a newer moarch-py."""
+    manifest = load_manifest(root)
+    if manifest.is_written_by_newer():
+        raise WrittenByNewerError(manifest.version)
+    return manifest
+
+
+def _refuse_registered_class(root: Path, module_package: str, model_class: str) -> None:
+    """Stops a second model class of one name: SQLAlchemy cannot tell the two apart."""
+    path = root / f"{APP_PACKAGE}/db/models.py"
+    try:
+        registry = ast.parse(read_project_text(path))
+    except SyntaxError as error:
+        raise ProjectFileError(f"{path} is not valid Python (line {error.lineno}).") from error
+    own_module = f"{APP_PACKAGE}.modules.{module_package}.models"
+    for node in registry.body:
+        if not isinstance(node, ast.ImportFrom) or node.module in (None, own_module):
+            continue
+        if any(alias.name == model_class for alias in node.names):
+            raise ModelExistsError(
+                f"{node.module} already defines {model_class}, and a project has one model of "
+                "each name. Pick another name."
+            )
 
 
 def plan_module(
@@ -243,6 +304,7 @@ def plan_module(
 
     [pagination] overrides the project's own (`.moarch-py.yaml`) for this module.
     """
+    _refuse_registered_class(root, module.package, module.model_class)
     context = {
         "name": ProjectName.parse(manifest.name),
         "module": module,
@@ -259,7 +321,7 @@ def plan_module(
         plan.add(f"tests/modules/{module.package}/{test_file}", render(template, context))
 
     router_path = f"{APP_PACKAGE}/api/v1/router.py"
-    router_source = (root / router_path).read_text(encoding="utf-8")
+    router_source = read_project_text(root / router_path)
     module_import_path = f"{APP_PACKAGE}.modules.{module.package}"
     router_alias = f"{module.package}_router"
     router_source = insert_at_anchor(
@@ -277,7 +339,7 @@ def plan_module(
     plan.edit(router_path, router_source)
 
     models_path = f"{APP_PACKAGE}/db/models.py"
-    models_source = (root / models_path).read_text(encoding="utf-8")
+    models_source = read_project_text(root / models_path)
     models_source = insert_at_anchor(
         models_source,
         "models",
@@ -304,7 +366,7 @@ class UnknownModuleError(Exception):
 
 
 class ModelExistsError(Exception):
-    """Raised when the module's models.py already defines a class of that name."""
+    """Raised when the project already defines a model class of that name."""
 
 
 def plan_model(
@@ -324,15 +386,16 @@ def plan_model(
             f"No module '{module_package}' in {root / module_dir}. "
             f"Create it first: moarch-py create module {module_package}"
         )
-    models_source = (root / module_dir / "models.py").read_text(encoding="utf-8")
+    models_source = read_project_text(root / module_dir / "models.py")
     if f"class {model.model_class}(" in models_source:
         raise ModelExistsError(f"{module_dir}/models.py already defines {model.model_class}.")
+    _refuse_registered_class(root, module_package, model.model_class)
 
     context = {"name": project, "model": model, "module_package": module_package}
     plan = FilePlan(root)
     for file_name, anchor, template in _MODEL_SNIPPETS:
         path = f"{module_dir}/{file_name}"
-        source = plan.files.get(path) or (root / path).read_text(encoding="utf-8")
+        source = plan.files.get(path) or read_project_text(root / path)
         plan.edit(
             path,
             insert_at_anchor(source, anchor, render(template, context), relative_path=path),
@@ -354,7 +417,7 @@ def plan_model(
     plan.edit(
         registry_path,
         insert_at_anchor(
-            (root / registry_path).read_text(encoding="utf-8"),
+            read_project_text(root / registry_path),
             "models",
             # Imported only so Base.metadata registers the table, hence the noqa.
             f"from {module_import_path}.models import {model.model_class}  # noqa: F401",

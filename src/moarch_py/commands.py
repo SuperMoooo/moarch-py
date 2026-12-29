@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import difflib
-import re
 import shutil
 import sys
 import tempfile
@@ -12,7 +11,6 @@ from datetime import date
 from enum import StrEnum
 from pathlib import Path
 
-import yaml
 from rich.markup import escape
 
 from moarch_py import __version__
@@ -20,7 +18,7 @@ from moarch_py.catalog import CATALOG, ScaffoldSpec
 from moarch_py.changelog import add_entry
 from moarch_py.dependencies import dependencies_for
 from moarch_py.doctor import Finding, FixKind, check_project
-from moarch_py.file_plan import FilePlan
+from moarch_py.file_plan import FileConflictError, FilePlan
 from moarch_py.manifest import MANIFEST_FILE, ProjectManifest, hash_content
 from moarch_py.naming import APP_PACKAGE, ModelName, ModuleName, ProjectName
 from moarch_py.options import (
@@ -34,13 +32,26 @@ from moarch_py.options import (
     resolve_needs,
 )
 from moarch_py.presets import PRESETS_BY_SLUG, InitPreset
-from moarch_py.pyproject_file import build_pyproject, read_project_name, read_project_version
+from moarch_py.project_files import (
+    ProjectFileError,
+    read_project_text,
+    refuse_paths_outside,
+    write_project_text,
+)
+from moarch_py.pyproject_file import (
+    build_pyproject,
+    read_project_name,
+    read_project_version,
+    replaced_settings,
+)
 from moarch_py.refresh import FileCheck, FileStatus, classify, files_to_write
 from moarch_py.scaffold import (
     PYTHON_VERSION,
+    WrittenByNewerError,
     is_left_to_create,
     is_module_file,
     load_manifest,
+    load_writable_manifest,
     options_from_manifest,
     plan_model,
     plan_module,
@@ -49,7 +60,7 @@ from moarch_py.scaffold import (
     render_catalog,
 )
 from moarch_py.terminal import FAILED, OK, WARNING, console
-from moarch_py.uv_runner import CommandFailedError, run, uv_version
+from moarch_py.uv_runner import CommandFailedError, find_tool, run, uv_version
 from moarch_py.wizard import ask_checklists, ask_database, ask_pagination, ask_preset
 
 # `python -m ruff`, not the `.venv/Scripts/ruff.exe` launcher: antivirus
@@ -96,6 +107,11 @@ def resolve_project_root(name: str | None) -> tuple[Path, ProjectName]:
     root = Path.cwd()
     if (root / MANIFEST_FILE).exists():
         raise UsageError(f"{root} is already a moarch-py project ({MANIFEST_FILE} exists).")
+    if root in (Path.home(), Path(root.anchor)):
+        raise UsageError(
+            f"{root} is not a project folder. Name the project to give it one: "
+            "moarch-py init <name>"
+        )
     existing_name = read_project_name(root)
     return root, ProjectName.parse(existing_name or root.name)
 
@@ -163,33 +179,38 @@ def run_init(request: InitRequest) -> None:
     plan, manifest = plan_project(root, options, uv_version=detected_uv, pagination=pagination)
     dependencies = dependencies_for(options)
     pyproject_path = root / "pyproject.toml"
-    existing_pyproject = (
-        pyproject_path.read_text(encoding="utf-8") if pyproject_path.exists() else None
+    existing_pyproject = read_project_text(pyproject_path) if pyproject_path.exists() else None
+    pyproject = build_pyproject(
+        existing_pyproject,
+        options,
+        python_version=PYTHON_VERSION,
+        # Without `uv add`, list the names so the file still says what to install.
+        unpinned_dependencies=None
+        if request.install
+        else (dependencies.runtime, dependencies.development),
     )
-    plan.edit(
-        "pyproject.toml",
-        build_pyproject(
-            existing_pyproject,
-            options,
-            python_version=PYTHON_VERSION,
-            # Without `uv add`, list the names so the file still says what to install.
-            unpinned_dependencies=None
-            if request.install
-            else (dependencies.runtime, dependencies.development),
-        ),
-    )
+    plan.edit("pyproject.toml", pyproject)
+    replaced = replaced_settings(existing_pyproject, pyproject) if existing_pyproject else []
+    if replaced and not request.force:
+        raise UsageError(
+            f"pyproject.toml already has its own {', '.join(replaced)}, which init would "
+            "replace. Remove them, or use --force to take moarch-py's."
+        )
     if not (root / ".env").exists():
         plan.add(".env", plan.files[".env.example"])
 
     if request.dry_run:
         _print_plan(plan, title=f"Would create {project_name.distribution} in {root}")
+        _refuse_conflicts(plan, force=request.force)
         console.print(f"Runtime packages: {escape(', '.join(dependencies.runtime))}")
         console.print(f"Dev packages:     {escape(', '.join(dependencies.development))}")
         return
 
+    if request.force:
+        _refuse_uncommitted(root, plan.conflicts() + (["pyproject.toml"] if replaced else []))
     root.mkdir(parents=True, exist_ok=True)
     plan.write(force=request.force)
-    console.print(f"{OK} Wrote {len(plan.files)} files in {root}")
+    console.print(f"{OK} Wrote {len(plan.files)} files in {escape(str(root))}")
 
     # Before `uv add`, which can fail and stop the command: the files are
     # written, so the project must already be one `doctor` and `update` can read.
@@ -206,9 +227,9 @@ def run_init(request: InitRequest) -> None:
 
 def _record_written_files(root: Path, manifest: ProjectManifest) -> None:
     """Writes the manifest with the hash of each generated file as it is on disk now."""
-    on_disk = {path: (root / path).read_text(encoding="utf-8") for path in manifest.files}
+    on_disk = {path: read_project_text(root / path) for path in manifest.files}
     manifest.record(on_disk)
-    (root / MANIFEST_FILE).write_text(manifest.render(), encoding="utf-8", newline="\n")
+    manifest.save(root)
 
 
 def _install(root: Path, runtime: list[str], development: list[str]) -> None:
@@ -234,7 +255,7 @@ def _install(root: Path, runtime: list[str], development: list[str]) -> None:
 
 def _init_git(root: Path) -> None:
     """Starts a git repository unless the folder is already inside one."""
-    if shutil.which("git") is None:
+    if find_tool("git") is None:
         return
     try:
         run(["git", "rev-parse", "--is-inside-work-tree"], cwd=root)
@@ -244,10 +265,41 @@ def _init_git(root: Path) -> None:
 
 
 def _print_plan(plan: FilePlan, *, title: str) -> None:
-    console.print(f"[bold]{title}[/]")
+    """Lists each file: `+` is new, `~` changes one that exists, `!` would replace yours."""
+    conflicts = set(plan.conflicts())
+    console.print(f"[bold]{escape(title)}[/]")
     for path in sorted(plan.files):
-        marker = "~" if path in plan.edits and (plan.root / path).exists() else "+"
+        if path in conflicts:
+            marker = "!"
+        else:
+            marker = "~" if path in plan.edits and (plan.root / path).exists() else "+"
         console.print(f"  {marker} {path}")
+
+
+def _refuse_conflicts(plan: FilePlan, *, force: bool) -> None:
+    """Fails a dry run where the real run would fail."""
+    conflicts = plan.conflicts()
+    if conflicts and not force:
+        raise FileConflictError(conflicts)
+
+
+def _refuse_uncommitted(root: Path, paths: list[str]) -> None:
+    """Stops `--force` from replacing work git cannot give back; no check outside a repository."""
+    existing = [path for path in paths if (root / path).exists()]
+    if not existing or find_tool("git") is None:
+        return
+    try:
+        run(["git", "rev-parse", "--is-inside-work-tree"], cwd=root)
+    except CommandFailedError:
+        return
+    uncommitted = run(
+        ["git", "status", "--porcelain", "--untracked-files=all", "--", *existing], cwd=root
+    )
+    if uncommitted:
+        raise UsageError(
+            "--force would replace files with changes that are not committed. Commit or stash "
+            f"them first, so git can bring them back:\n{uncommitted}"
+        )
 
 
 def _print_next_steps(root: Path, options: ProjectOptions, *, installed: bool, named: bool) -> None:
@@ -281,15 +333,21 @@ class CreateModuleRequest:
 def run_create_module(request: CreateModuleRequest) -> None:
     """`moarch-py create module <name>`: public.py, six layers and tests, registered."""
     root = request.project_root.resolve()
-    manifest = load_manifest(root)
-    module = ModuleName.parse(request.name)
+    manifest = load_writable_manifest(root)
+    names = ModuleName.of_existing(request.name)
+    # Made before a name was refused, it can still be regenerated.
+    module = names if names.package in manifest.modules else ModuleName.parse(request.name)
+    _refuse_option_module(manifest, module)
     if module.package in manifest.modules and not request.force:
         raise UsageError(f"Module '{module.package}' already exists (--force to regenerate it).")
 
     plan = plan_module(root, manifest, module, request.pagination)
     if request.dry_run:
         _print_plan(plan, title=f"Would create module {module.package}")
+        _refuse_conflicts(plan, force=request.force)
         return
+    if request.force:
+        _refuse_uncommitted(root, plan.conflicts())
     if module.package not in manifest.modules:
         manifest.modules.append(module.package)
     _write_and_record(root, manifest, plan, force=request.force)
@@ -307,6 +365,18 @@ def run_create_module(request: CreateModuleRequest) -> None:
     console.print("  uv run lint-imports              # modules talk only through public.py")
 
 
+def _refuse_option_module(manifest: ProjectManifest, module: ModuleName) -> None:
+    """Protects a module an option wrote (`users` from auth), which `--force` would replace."""
+    folder = f"{APP_PACKAGE}/modules/{module.package}/"
+    is_recorded = any(path.startswith(folder) for path in manifest.files)
+    if is_recorded and module.package not in manifest.modules:
+        raise UsageError(
+            f"Module '{module.package}' belongs to an option this project has (see "
+            f"{folder}). Pick another name, or add to it: "
+            f"moarch-py create model {module.package} <name>"
+        )
+
+
 def _format_if_possible(root: Path, paths: list[str]) -> None:
     """Formats [paths] with the project's ruff when its environment exists."""
     # ruff formats Python only; handed a Markdown or YAML path it fails, and
@@ -318,7 +388,7 @@ def _format_if_possible(root: Path, paths: list[str]) -> None:
         run([*RUFF, "format", *paths], cwd=root)
         run([*RUFF, "check", "--fix", "--quiet", *paths], cwd=root)
     except CommandFailedError as error:
-        console.print(f"{WARNING} Could not format the new files: {error}")
+        console.print(f"{WARNING} Could not format the new files: {escape(str(error))}")
 
 
 def _write_and_record(
@@ -330,14 +400,14 @@ def _write_and_record(
     untouched_edits = {
         path
         for path in plan.edits
-        if manifest.files.get(path) == hash_content((root / path).read_text(encoding="utf-8"))
+        if manifest.files.get(path) == hash_content(read_project_text(root / path))
     }
     plan.write(force=force)
     _format_if_possible(root, list(plan.files))
 
     recorded = [path for path in plan.files if path not in plan.edits or path in untouched_edits]
-    manifest.record({path: (root / path).read_text(encoding="utf-8") for path in recorded})
-    (root / MANIFEST_FILE).write_text(manifest.render(), encoding="utf-8", newline="\n")
+    manifest.record({path: read_project_text(root / path) for path in recorded})
+    manifest.save(root)
 
 
 @dataclass(frozen=True)
@@ -353,13 +423,14 @@ class CreateModelRequest:
 def run_create_model(request: CreateModelRequest) -> None:
     """`moarch-py create model <module> <name>`: a second model inside an existing module."""
     root = request.project_root.resolve()
-    manifest = load_manifest(root)
-    module_package = ModuleName.parse(request.module).package
+    manifest = load_writable_manifest(root)
+    module_package = ModuleName.of_existing(request.module).package
     model = ModelName.parse(request.name)
 
     plan = plan_model(root, manifest, module_package, model)
     if request.dry_run:
         _print_plan(plan, title=f"Would add {model.model_class} to module {module_package}")
+        _refuse_conflicts(plan, force=False)
         return
     # Every file but the new test is an anchor edit, so there is nothing to force.
     _write_and_record(root, manifest, plan, force=False)
@@ -448,7 +519,7 @@ def run_add_options(request: AddOptionsRequest) -> None:
     that adds an option later ends the same as one that ticked it at `init`.
     """
     root = request.project_root.resolve()
-    manifest = load_manifest(root)
+    manifest = load_writable_manifest(root)
     current = options_from_manifest(manifest)
     if request.broker and current.has_worker and request.broker is not current.broker:
         raise UsageError(
@@ -474,6 +545,7 @@ def run_add_options(request: AddOptionsRequest) -> None:
         _print_plan(plan, title=f"Would add {', '.join(added)}")
         console.print(f"Runtime packages: {escape(', '.join(runtime)) or 'none'}")
         console.print(f"Dev packages:     {escape(', '.join(development)) or 'none'}")
+        _refuse_conflicts(plan, force=False)
         return
 
     manifest.stack = updated.enabled
@@ -497,7 +569,7 @@ def _add_packages(root: Path, runtime: list[str], development: list[str]) -> Non
                 run(["uv", "add", *runtime], cwd=root)
             if development:
                 run(["uv", "add", "--dev", *development], cwd=root)
-        console.print(f"{OK} Added {', '.join([*runtime, *development])}")
+        console.print(f"{OK} Added {escape(', '.join([*runtime, *development]))}")
     except CommandFailedError as error:
         console.print(f"{FAILED} {escape(str(error))}")
         console.print(
@@ -519,36 +591,6 @@ def _print_option_next_steps(root: Path, options: ProjectOptions) -> None:
 
 
 # ── Keeping a project current: update, doctor, release bump ──
-
-
-def _load_readable_manifest(root: Path) -> ProjectManifest:
-    """The project's manifest, or a UsageError when it exists but cannot be read."""
-    try:
-        return load_manifest(root)
-    except (yaml.YAMLError, KeyError, TypeError, ValueError) as error:
-        raise UsageError(
-            f"{MANIFEST_FILE} cannot be read ({error}). Restore it from git; "
-            "moarch-py cannot tell generated files from edited ones without it."
-        ) from error
-
-
-def _version_parts(version: str) -> tuple[int, ...]:
-    """`0.5.0` → (0, 5, 0), for comparing moarch-py versions."""
-    return tuple(int(part) for part in re.findall(r"\d+", version)[:3])
-
-
-def _is_written_by_newer(manifest: ProjectManifest) -> bool:
-    """Whether a newer moarch-py than this one last wrote the project."""
-    return _version_parts(manifest.version) > _version_parts(__version__)
-
-
-def _refuse_if_written_by_newer(manifest: ProjectManifest) -> None:
-    """Stops a write that would take the project's files back to older templates."""
-    if _is_written_by_newer(manifest):
-        raise UsageError(
-            f"This project was last written by moarch-py {manifest.version}, and this is "
-            f"{__version__}. Upgrade first: uv tool upgrade moarch-py"
-        )
 
 
 def _format_like_the_project(
@@ -593,7 +635,7 @@ def _require_environment(root: Path, command: str) -> None:
 
 
 def _read_if_exists(path: Path) -> str | None:
-    return path.read_text(encoding="utf-8") if path.exists() else None
+    return read_project_text(path) if path.exists() else None
 
 
 @dataclass(frozen=True)
@@ -642,13 +684,14 @@ def run_update(request: UpdateRequest) -> None:
     `--force`. Exits 1 while anything still needs review.
     """
     root = request.project_root.resolve()
-    manifest = _load_readable_manifest(root)
+    manifest = load_manifest(root)
     options = options_from_manifest(manifest)
     specs = [spec for spec in CATALOG if spec.when(options)]
     if request.show_list:
         _print_update_names(specs)
         return
-    _refuse_if_written_by_newer(manifest)
+    if manifest.is_written_by_newer():
+        raise WrittenByNewerError(manifest.version)
     selected = select_specs(specs, request.name)
     _require_environment(root, "update")
 
@@ -682,6 +725,10 @@ def run_update(request: UpdateRequest) -> None:
     named_slug = request.name if any(spec.slug == request.name for spec in specs) else None
     writes = files_to_write(checks, force=request.force, named_slug=named_slug)
     is_preview = request.dry_run or request.show_diff
+    if not is_preview:
+        _refuse_uncommitted(
+            root, [check.path for check in writes if check.status is FileStatus.NEEDS_REVIEW]
+        )
     _print_update_report(
         checks,
         writes,
@@ -779,17 +826,16 @@ def _apply_update(
     forgotten: list[str],
 ) -> None:
     """Writes [writes], records every file now matching its template, drops [forgotten]."""
+    refuse_paths_outside(root, [check.path for check in writes])
     for check in writes:
-        target = root / check.path
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(check.expected, encoding="utf-8", newline="\n")
+        write_project_text(root, check.path, check.expected)
     matching = [*writes, *(check for check in checks if check.status is FileStatus.UP_TO_DATE)]
     before = dict(manifest.files)
     manifest.record({check.path: check.expected for check in matching})
     for path in forgotten:
         manifest.files.pop(path, None)
     if manifest.files != before:
-        (root / MANIFEST_FILE).write_text(manifest.render(), encoding="utf-8", newline="\n")
+        manifest.save(root)
 
 
 @dataclass(frozen=True)
@@ -807,10 +853,10 @@ def run_doctor(request: DoctorRequest) -> None:
     checks again and reports what is left. Exits 1 while a problem remains.
     """
     root = request.project_root.resolve()
-    manifest = _load_readable_manifest(root)
+    manifest = load_manifest(root)
     options = options_from_manifest(manifest)
-    if request.fix:
-        _refuse_if_written_by_newer(manifest)
+    if request.fix and manifest.is_written_by_newer():
+        raise WrittenByNewerError(manifest.version)
     findings = _diagnose(root, manifest, options)
     fixable = [finding for finding in findings if finding.fix]
     if request.fix and fixable:
@@ -819,7 +865,7 @@ def run_doctor(request: DoctorRequest) -> None:
 
     for finding in findings:
         marker = WARNING if finding.is_warning else FAILED
-        console.print(f"{marker} {finding.problem}", highlight=False)
+        console.print(f"{marker} {escape(finding.problem)}", highlight=False)
         console.print(f"    {finding.advice}", markup=False, highlight=False)
     problems = [finding for finding in findings if not finding.is_warning]
     if problems:
@@ -838,7 +884,7 @@ def _diagnose(root: Path, manifest: ProjectManifest, options: ProjectOptions) ->
     """Every check: the file-based ones (doctor.py), then those that need uv."""
     findings = check_project(root, manifest, options)
     findings.extend(_check_lock(root))
-    if _is_written_by_newer(manifest):
+    if manifest.is_written_by_newer():
         findings.append(
             Finding(
                 problem=f"moarch-py {manifest.version} last wrote this project; this is "
@@ -852,7 +898,7 @@ def _diagnose(root: Path, manifest: ProjectManifest, options: ProjectOptions) ->
 
 def _check_lock(root: Path) -> list[Finding]:
     """Whether uv.lock exists and still matches pyproject.toml."""
-    if shutil.which("uv") is None:
+    if find_tool("uv") is None:
         return [
             Finding(
                 problem="uv is not installed, so uv.lock was not checked",
@@ -897,16 +943,16 @@ def _apply_fixes(
             _restore_files(root, manifest, options, targets[FixKind.RESTORE_FILE])
         if FixKind.ADD_PACKAGES in targets:
             run(["uv", "add", *targets[FixKind.ADD_PACKAGES]], cwd=root)
-            console.print(f"{OK} Added {', '.join(targets[FixKind.ADD_PACKAGES])}")
+            console.print(f"{OK} Added {escape(', '.join(targets[FixKind.ADD_PACKAGES]))}")
         if FixKind.ADD_DEV_PACKAGES in targets:
             run(["uv", "add", "--dev", *targets[FixKind.ADD_DEV_PACKAGES]], cwd=root)
-            console.print(f"{OK} Added {', '.join(targets[FixKind.ADD_DEV_PACKAGES])}")
+            console.print(f"{OK} Added {escape(', '.join(targets[FixKind.ADD_DEV_PACKAGES]))}")
         # `uv add` re-locks on its own, so a lock after it would only repeat it.
         has_added = FixKind.ADD_PACKAGES in targets or FixKind.ADD_DEV_PACKAGES in targets
         if FixKind.LOCK in targets and not has_added:
             run(["uv", "lock"], cwd=root)
             console.print(f"{OK} Updated uv.lock")
-    except (CommandFailedError, UsageError) as error:
+    except (CommandFailedError, ProjectFileError, UsageError) as error:
         # The checks run again after this, so whatever is left is still reported.
         console.print(f"{FAILED} {escape(str(error))}")
 
@@ -921,11 +967,9 @@ def _restore_files(
         root, {path: rendered[path] for path in paths}, project_files=rendered
     )
     for path, content in restored.items():
-        target = root / path
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(content, encoding="utf-8", newline="\n")
+        write_project_text(root, path, content)
     manifest.record(restored)
-    (root / MANIFEST_FILE).write_text(manifest.render(), encoding="utf-8", newline="\n")
+    manifest.save(root)
     console.print(f"{OK} Restored {', '.join(paths)}")
 
 
@@ -955,6 +999,9 @@ def run_release_bump(request: ReleaseBumpRequest) -> None:
     root = request.project_root.resolve()
     if not (root / "pyproject.toml").exists():
         raise UsageError(f"No pyproject.toml in {root}: run this in the project's folder.")
+    changelog_path = root / "CHANGELOG.md"
+    # Read before the bump, so an unreadable changelog stops it with nothing changed.
+    changelog = _read_if_exists(changelog_path) if request.changelog else None
     run(["uv", "version", "--bump", request.part.value], cwd=root)
     # Read back from the file rather than uv's output: uv also prints what it
     # locked and synced (`+ demo-api==0.2.0 (from file://...)`), and `run`
@@ -964,8 +1011,6 @@ def run_release_bump(request: ReleaseBumpRequest) -> None:
         raise UsageError(f"uv bumped the version, but {root / 'pyproject.toml'} has none to read.")
     console.print(f"{OK} Version {version} in pyproject.toml")
     if request.changelog:
-        changelog_path = root / "CHANGELOG.md"
-        updated = add_entry(_read_if_exists(changelog_path), version, date.today())
-        changelog_path.write_text(updated, encoding="utf-8", newline="\n")
+        write_project_text(root, changelog_path.name, add_entry(changelog, version, date.today()))
         console.print(f"{OK} Added a {version} entry to CHANGELOG.md; write what changed in it")
     console.print(f"\n[bold]Next:[/] commit, then tag that commit: git tag v{version}")

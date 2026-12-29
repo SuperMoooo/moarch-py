@@ -3,6 +3,7 @@
 import ast
 import itertools
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -376,6 +377,36 @@ def test_ci_and_pre_commit_check_the_module_boundaries(tmp_path: Path) -> None:
     assert {"name": "Module boundaries", "run": "uv run lint-imports"} in steps
     hooks = yaml.safe_load(files[".pre-commit-config.yaml"])["repos"][0]["hooks"]
     assert any(hook["id"] == "lint-imports" and not hook["pass_filenames"] for hook in hooks)
+
+
+def _pinned_actions(workflows: list[str]) -> set[str]:
+    return {
+        line.split("uses:")[1].strip()
+        for workflow in workflows
+        for line in workflow.splitlines()
+        if "uses:" in line
+    }
+
+
+def test_generated_workflows_use_the_pinned_actions_of_this_repository(tmp_path: Path) -> None:
+    # Dependabot updates .github/ here but cannot see the templates.
+    files = _plan(tmp_path)
+    names = ("ci.yml", "audit.yml")
+    generated = _pinned_actions([files[f".github/workflows/{name}"] for name in names])
+    workflows = Path(__file__).parents[1] / ".github/workflows"
+    own = _pinned_actions([(workflows / name).read_text(encoding="utf-8") for name in names])
+
+    assert generated == own
+    assert all(re.search(r"@[0-9a-f]{40} # v", action) for action in generated)
+
+
+def test_dependabot_covers_docker_only_with_a_dockerfile(tmp_path: Path) -> None:
+    def ecosystems(files: dict[str, str]) -> list[str]:
+        updates = yaml.safe_load(files[".github/dependabot.yml"])["updates"]
+        return [update["package-ecosystem"] for update in updates]
+
+    assert ecosystems(_plan(tmp_path)) == ["uv", "github-actions", "docker"]
+    assert ecosystems(_plan(tmp_path, docker=False)) == ["uv", "github-actions"]
 
 
 def test_import_linter_is_a_dev_dependency() -> None:

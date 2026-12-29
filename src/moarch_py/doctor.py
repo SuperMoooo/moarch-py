@@ -12,14 +12,13 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
-import tomlkit
-
 from moarch_py.catalog import CATALOG, INSERTS
 from moarch_py.dependencies import dependencies_for
 from moarch_py.file_plan import anchor_line, has_anchor
 from moarch_py.manifest import ProjectManifest
 from moarch_py.naming import APP_PACKAGE
 from moarch_py.options import ProjectOptions
+from moarch_py.project_files import read_project_text, read_project_toml
 from moarch_py.pyproject_file import import_linter_toml
 from moarch_py.scaffold import is_left_to_create
 
@@ -154,7 +153,7 @@ def check_anchors(root: Path, manifest: ProjectManifest, options: ProjectOptions
     """`# moarch:` lines that are gone from a file a later `create` adds to."""
     findings = []
     for path, anchor in sorted(_needed_anchors(root, manifest, options)):
-        source = (root / path).read_text(encoding="utf-8")
+        source = read_project_text(root / path)
         if has_anchor(source, anchor):
             continue
         findings.append(
@@ -196,7 +195,7 @@ def _declared_packages(root: Path) -> tuple[set[str], set[str]]:
     path = root / "pyproject.toml"
     if not path.exists():
         return set(), set()
-    document = tomlkit.parse(path.read_text(encoding="utf-8")).unwrap()
+    document = read_project_toml(path).unwrap()
     runtime = document.get("project", {}).get("dependencies", [])
     development = document.get("dependency-groups", {}).get("dev", [])
     return (
@@ -265,7 +264,7 @@ def check_import_contract(root: Path) -> list[Finding]:
                 advice="restore it from git; nothing else can be checked without it",
             )
         ]
-    document = tomlkit.parse(path.read_text(encoding="utf-8")).unwrap()
+    document = read_project_toml(path).unwrap()
     if _has_module_contract(document, APP_PACKAGE):
         return []
     return [

@@ -56,6 +56,11 @@ is not flagged.
   writing the first file, so a failed command leaves nothing half-written.
   `plan.edit()` marks an intended change to an existing file (an anchor
   insert), which is never a conflict.
+- **Project files go through `project_files.py`.** Its reads turn a missing,
+  non-UTF-8 or invalid file into a `ProjectFileError`, and its writes refuse a
+  path that leaves the project. A command that writes loads the manifest with
+  `scaffold.load_writable_manifest`. Run tools with `uv_runner.run`, which
+  never picks a program from the current folder.
 - **The catalog is the registry.** `catalog.CATALOG` lists every file `init`
   writes as a `ScaffoldSpec` (slug, path, template, group, `when`). **A new
   generated file is a template plus a catalog entry**; miss the entry and it
@@ -115,6 +120,9 @@ is not flagged.
 - Generated code must pass, in the generated project: `ruff format --check`,
   `ruff check` (the rule set in `pyproject_file._ruff_config`), `mypy --strict`
   and its own `pytest`. The `scaffold` tests check exactly that.
+- `templates/ci/ci.yml.j2` and `audit.yml.j2` pin the same action commits as this
+  repository's `.github/workflows/`; a test fails when Dependabot moves one, and
+  the fix is to copy the new pin into the templates.
 - `StrictUndefined` is on: a misspelt variable fails the render.
 - `${{ }}` (GitHub Actions) and Mako's `${}` go inside `{% raw %}`.
 - A literal `{` next to a Jinja expression (an f-string, a path parameter) is

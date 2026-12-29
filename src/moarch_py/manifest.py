@@ -10,6 +10,7 @@ the same way. Nothing here is needed for the project to run.
 from __future__ import annotations
 
 import hashlib
+import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -17,6 +18,7 @@ from pathlib import Path
 import yaml
 
 from moarch_py import __version__
+from moarch_py.project_files import read_project_text, write_project_text
 
 MANIFEST_FILE = ".moarch-py.yaml"
 
@@ -29,6 +31,10 @@ def hash_content(content: str) -> str:
     """
     normalised = content.replace("\r\n", "\n")
     return hashlib.sha256(normalised.encode("utf-8")).hexdigest()[:16]
+
+
+class ManifestFormatError(ValueError):
+    """Raised when `.moarch-py.yaml` is YAML but not shaped like a manifest."""
 
 
 @dataclass
@@ -85,7 +91,9 @@ class ProjectManifest:
         path = project_root / MANIFEST_FILE
         if not path.exists():
             return None
-        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        data = yaml.safe_load(read_project_text(path))
+        if not isinstance(data, dict):
+            raise ManifestFormatError("it holds no settings")
         return cls(
             version=str(data.get("version", "")),
             generated_with=str(data.get("generated_with", data.get("version", ""))),
@@ -95,11 +103,19 @@ class ProjectManifest:
             database=str(data.get("database", "")),
             broker=str(data.get("broker", "none")),
             pagination=str(data.get("pagination", "offset")),
-            stack=list(data.get("stack", [])),
+            stack=_text_list(data, "stack"),
             # 0.1.0 called them features; reading that key keeps those projects working.
-            modules=list(data.get("modules", data.get("features", []))),
-            files=dict(data.get("files", {})),
+            modules=_text_list(data, "modules" if "modules" in data else "features"),
+            files=_text_mapping(data, "files"),
         )
+
+    def is_written_by_newer(self) -> bool:
+        """Whether a newer moarch-py than this one last wrote the project."""
+        return _version_parts(self.version) > _version_parts(__version__)
+
+    def save(self, project_root: Path) -> None:
+        """Writes `.moarch-py.yaml` into the project."""
+        write_project_text(project_root, MANIFEST_FILE, self.render())
 
     def record(self, files: dict[str, str]) -> None:
         """Remembers the hash of each file a command just wrote."""
@@ -131,6 +147,26 @@ class ProjectManifest:
             sort_keys=False,
         )
         return header + body
+
+
+def _text_list(data: dict[str, object], key: str) -> list[str]:
+    value = data.get(key, [])
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        raise ManifestFormatError(f"`{key}` is not a list of names")
+    return list(value)
+
+
+def _text_mapping(data: dict[str, object], key: str) -> dict[str, str]:
+    value = data.get(key, {})
+    if not isinstance(value, dict):
+        raise ManifestFormatError(f"`{key}` is not a mapping")
+    # An all-digit hash may have been written without quotes by hand.
+    return {str(path): str(recorded_hash) for path, recorded_hash in value.items()}
+
+
+def _version_parts(version: str) -> tuple[int, ...]:
+    """`0.5.0` → (0, 5, 0), for comparing moarch-py versions."""
+    return tuple(int(part) for part in re.findall(r"\d+", version)[:3])
 
 
 def _now() -> str:

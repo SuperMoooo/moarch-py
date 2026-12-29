@@ -165,6 +165,8 @@ _BASE: tuple[ScaffoldSpec, ...] = (
     ),
     # ── quality ───────────────────────────────────────────────────────────
     ScaffoldSpec("ci", ".github/workflows/ci.yml", "ci/ci.yml.j2", "ci", _ci),
+    ScaffoldSpec("dependency-audit", ".github/workflows/audit.yml", "ci/audit.yml.j2", "ci", _ci),
+    ScaffoldSpec("dependabot", ".github/dependabot.yml", "ci/dependabot.yml.j2", "ci", _ci),
     ScaffoldSpec(
         "pre-commit", ".pre-commit-config.yaml", "ci/pre-commit-config.yaml.j2", "ci", _pre_commit
     ),
