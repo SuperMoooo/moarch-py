@@ -28,6 +28,38 @@ A module is a business area, not a single table: models that always change
 together (an order and its lines) belong in the same module, and may import
 each other freely.
 
+## Inside a module
+
+```
+modules/orders/
+├── public.py        what other modules may import
+├── models.py        every table of the module
+├── repository.py    every query on those tables
+├── router.py        joins the routers of the folders below
+├── crud/            list, get, create, update, delete
+│   └── router.py · schemas.py · service.py · dependencies.py · mocks.py
+└── refunds/         one more capability, with the same five files
+```
+
+Each folder is a **capability**: one thing the module does. A change to refunds
+stays in `refunds/`, and removing refunds means deleting one folder and its
+lines in `router.py`. Tables and queries stay at the top, because capabilities
+share them. `tests/modules/orders/` has the same folders.
+
+**A capability or a new module?** Make it a capability when it makes no sense
+without the module: refunds need orders. Make it a module when it has its own
+data and other modules use it: payments.
+
+Capabilities are private to their module: other modules still import only
+`public.py`. Two capabilities may import each other, but never in a circle;
+what both need moves to the top of the module.
+
+`router.py` mounts capabilities before `crud`, because FastAPI takes the first
+route that matches and `/orders/{order_id}` would answer for `/orders/refunds`.
+
+A module made before moarch-py 2.0.0 has every file at its top. It works as it
+is, and `moarch-py create capability` adds folders beside those files.
+
 ## The layers
 
 ```
@@ -103,11 +135,21 @@ running. `Settings` refuses the flag when `ENVIRONMENT=production`.
 moarch-py create module invoices
 ```
 
-writes `public.py`, the six layers and their tests, registers the router in `api/v1/router.py`
+writes the module with its `crud/` capability and their tests, registers the router in `api/v1/router.py`
 and the model in `db/models.py` (at the `# moarch:` anchors — keep them).
 {% if options.migrations %}
 Then fill in the model's columns and create its migration.
 {% endif %}
+
+## Adding a capability to a module
+
+```bash
+moarch-py create capability orders refunds
+```
+
+writes `refunds/` with one example endpoint at `/api/v1/orders/refunds` and its
+test, and mounts it in the module's `router.py`. It makes no table: use
+`create model` when it needs one.
 
 ## Adding a model to a module
 
@@ -116,6 +158,6 @@ moarch-py create model orders order_lines
 ```
 
 adds `OrderLine`, its schemas and `OrderLineRepository` to the orders module's
-own `models.py`, `schemas.py` and `repository.py` (at their `# moarch:`
+own `models.py`, `repository.py` and `crud/schemas.py` (at their `# moarch:`
 anchors), registers it in `db/models.py` and writes a repository test. It gets
-no router or service of its own: the module's service decides how it is used.
+no router or service of its own: the module's services decide how it is used.

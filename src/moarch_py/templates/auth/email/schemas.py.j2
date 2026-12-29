@@ -1,3 +1,8 @@
+from pydantic import BaseModel, Field
+
+from app.modules.users.sign_in.schemas import NormalizedEmail, PasswordText
+
+
 class PasswordForgotRequest(BaseModel):
     """The body of `POST /auth/password/forgot`."""
 

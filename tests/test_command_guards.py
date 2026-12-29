@@ -14,7 +14,7 @@ from moarch_py.manifest import MANIFEST_FILE
 from moarch_py.project_files import ProjectFileError
 from moarch_py.uv_runner import find_tool
 
-SERVICE = "app/modules/orders/service.py"
+SERVICE = "app/modules/orders/crud/service.py"
 
 EXISTING_PYPROJECT = """\
 [project]

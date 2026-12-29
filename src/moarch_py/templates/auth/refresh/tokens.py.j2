@@ -12,8 +12,8 @@ from app.db.base import as_utc
 from app.modules.users.models import RefreshToken
 from app.modules.users.parts import AuthEvent, AuthParts
 from app.modules.users.repository import RefreshTokenRepository
-from app.modules.users.schemas import TokenPair
-from app.modules.users.tokens import create_access_token
+from app.modules.users.sign_in.schemas import TokenPair
+from app.modules.users.sign_in.tokens import create_access_token
 
 
 class RefreshTokenRejectedError(AppError):

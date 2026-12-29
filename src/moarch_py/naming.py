@@ -216,3 +216,53 @@ class ModelName:
             model_class=module.model_class,
             singular_snake=module.singular_snake,
         )
+
+
+# Files at the top of a module: a folder of the same name would hide them.
+_MODULE_FILE_NAMES = frozenset(
+    {
+        "dependencies",
+        "mocks",
+        "models",
+        "parts",
+        "public",
+        "repository",
+        "router",
+        "schemas",
+        "service",
+    }
+)
+
+
+@dataclass(frozen=True)
+class CapabilityName:
+    """A capability's name in each form its folder, its classes and its route need."""
+
+    package: str
+    """`gift_cards`: the folder inside the module."""
+
+    url_path: str
+    """`gift-cards`: the end of its route, `/api/v1/orders/gift-cards`."""
+
+    class_prefix: str
+    """`GiftCards`: the start of its class names, as in `GiftCardsService`."""
+
+    title: str
+    """`gift cards`: how a sentence names it."""
+
+    @classmethod
+    def parse(cls, raw_name: str) -> CapabilityName:
+        """Builds every form of the capability's name from what the user typed."""
+        words = _words(raw_name)
+        package = _ensure_identifier("_".join(words), raw_name)
+        if package in _MODULE_FILE_NAMES:
+            raise InvalidNameError(
+                f"'{raw_name}' is the name of a file every module has. Name the capability "
+                "after what it does: refunds, shipping."
+            )
+        return cls(
+            package=package,
+            url_path="-".join(words),
+            class_prefix="".join(word.capitalize() for word in words),
+            title=" ".join(words),
+        )

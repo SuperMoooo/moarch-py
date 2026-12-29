@@ -5,14 +5,14 @@ from app.core.config import Settings
 from app.core.errors import AppError, ConflictError
 from app.modules.users.models import DeviceToken, User
 from app.modules.users.parts import AuthEvent, AuthParts
-from app.modules.users.passwords import (
+from app.modules.users.sign_in.passwords import (
     check_password_policy,
     hash_password,
     verify_password,
 )
 from app.modules.users.repository import DeviceTokenRepository, UserRepository
-from app.modules.users.schemas import Credentials, TokenPair
-from app.modules.users.tokens import create_access_token
+from app.modules.users.sign_in.schemas import Credentials, TokenPair
+from app.modules.users.sign_in.tokens import create_access_token
 
 
 class InvalidCredentialsError(AppError):

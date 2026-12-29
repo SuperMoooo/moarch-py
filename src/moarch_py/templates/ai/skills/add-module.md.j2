@@ -14,8 +14,9 @@ moarch-py create model <module> <plural_name>  # e.g. moarch-py create model ord
 adds its class, Create/Update/Read schemas and repository to that module's
 files, registers it in `db/models.py` and writes a repository test. Then give
 it its columns (a `ForeignKey("orders.id")` to its parent), use its repository
-from the module's service, and create the migration. Stop here: the rest of
-this skill is for a new module.
+from one of the module's services, and create the migration. Behaviour that makes
+no sense without an existing module (refunds without orders) is a capability of
+it: follow `moarch-add-capability`. The rest of this skill is for a new module.
 
 ## 1. Scaffold
 
@@ -23,9 +24,9 @@ this skill is for a new module.
 moarch-py create module <plural_name>         # e.g. moarch-py create module order_items
 ```
 
-It writes `app/modules/<name>/` (`public`, `models`, `schemas`,
-`repository`, `service`, `router`, `dependencies`, `mocks`) and
-`tests/modules/<name>/` (API, public and mock tests), and registers the router in
+It writes `app/modules/<name>/` (`public`, `models`, `repository`, `router`),
+its first capability `crud/` (`router`, `schemas`, `service`, `dependencies`,
+`mocks`) and `tests/modules/<name>/` (API, public and mock tests), and registers the router in
 `api/v1/router.py` and the model in `db/models.py` at the `# moarch:` anchors.
 The scaffold is a working CRUD on a single `name` column; the next steps make
 it the real thing. Run `uv run pytest` once now: the generated tests pass.
@@ -40,7 +41,7 @@ import of that module) plus, when needed, a
 `relationship()`. Add `index=True` to columns you filter or sort by, and
 `unique=True` where the product says "only one".
 
-## 3. The schemas (`schemas.py`)
+## 3. The schemas (`crud/schemas.py`)
 
 - `<Name>Create`: what a client must send to create one, with `Field`
   constraints (`min_length`, `gt=0`, `EmailStr`…) so bad input is a 422 before
@@ -49,7 +50,7 @@ import of that module) plus, when needed, a
 - `<Name>Read`: what the API returns. Never include secrets (a password hash)
   or internal fields.
 
-## 4. The rules (`service.py`)
+## 4. The rules (`crud/service.py`)
 
 Put every business rule here: uniqueness (`ConflictError`), ownership
 (`PermissionDeniedError`), state transitions ("a paid order cannot be
@@ -63,11 +64,12 @@ A query the service needs and `BaseRepository` lacks becomes a named method
 (`get_by_email`, `list_unpaid_for_customer`) built with `select()`. Avoid N+1
 queries: load relationships with `selectinload` in the query that needs them.
 
-## 6. Endpoints (`router.py`)
+## 6. Endpoints (`crud/router.py`)
 
 Keep each endpoint to: parse → one service call → return a schema. Add the
 endpoints the product needs and delete the ones it must not have (many
-resources should never be deleted).
+resources should never be deleted). When the module starts doing something else
+(refunds, exports), give that its own folder with `moarch-add-capability`.
 
 ## 7. The public interface (`public.py`)
 
@@ -77,7 +79,7 @@ takes the caller's session and never commits. List each name in `__all__`:
 it is the interface at a glance, and mypy `--strict` refuses to let another
 module import a schema `public.py` only imported unless it is listed there.
 
-## 8. The mocks (`mocks.py`)
+## 8. The mocks (`crud/mocks.py`)
 
 `sample_<module>()` (`sample_orders()` in `orders`) builds the data the endpoints serve with
 `MOCK_RESPONSES=true`. Give every new column a realistic value there, so a

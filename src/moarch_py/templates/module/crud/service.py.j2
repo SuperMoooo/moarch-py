@@ -6,7 +6,7 @@ from app.core.pagination import decode_cursor, encode_cursor
 {% endif %}
 from app.modules.{{ module.package }}.models import {{ module.model_class }}
 from app.modules.{{ module.package }}.repository import {{ module.model_class }}Repository
-from app.modules.{{ module.package }}.schemas import (
+from app.modules.{{ module.package }}.crud.schemas import (
     {{ module.model_class }}Create,
     {{ module.model_class }}Page,
     {{ module.model_class }}Read,

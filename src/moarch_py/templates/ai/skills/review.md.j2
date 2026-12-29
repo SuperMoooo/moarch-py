@@ -18,6 +18,7 @@ there is nothing to report.
 - [ ] Services: no FastAPI import, no `HTTPException`; errors are `AppError` subclasses.
 - [ ] Repositories: queries only; flush, never commit.
 - [ ] No module imports another module's internals: only its `public.py` (`uv run lint-imports`).
+- [ ] New behaviour sits in a capability folder, mounted before `crud` in the module's `router.py`.
 - [ ] `public.py` returns schemas, never models, and never commits.
 - [ ] No new `ignored_imports` line in `pyproject.toml` that hides a boundary break.
 

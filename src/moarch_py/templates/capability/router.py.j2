@@ -1,0 +1,14 @@
+from fastapi import APIRouter
+
+from app.modules.{{ module.package }}.{{ capability.package }}.dependencies import {{ capability.class_prefix }}ServiceDep
+from app.modules.{{ module.package }}.{{ capability.package }}.schemas import {{ capability.class_prefix }}Status
+
+router = APIRouter(
+    prefix="/{{ module.url_path }}/{{ capability.url_path }}", tags=["{{ module.plural_title }}"]
+)
+
+
+@router.get("")
+async def read_{{ capability.package }}_status(service: {{ capability.class_prefix }}ServiceDep) -> {{ capability.class_prefix }}Status:
+    """An example endpoint: replace it with what {{ capability.title }} needs."""
+    return await service.read_status()

@@ -1,0 +1,13 @@
+from app.modules.{{ module.package }}.{{ capability.package }}.schemas import {{ capability.class_prefix }}Status
+from app.modules.{{ module.package }}.{{ capability.package }}.service import {{ capability.class_prefix }}Service
+
+
+class {{ capability.class_prefix }}MockService({{ capability.class_prefix }}Service):
+    """Answers like {{ capability.class_prefix }}Service without a database; override each method you add there."""
+
+    def __init__(self) -> None:
+        pass
+
+    async def read_status(self) -> {{ capability.class_prefix }}Status:
+        """A fixed sample of what the real service returns."""
+        return {{ capability.class_prefix }}Status(ready=True)

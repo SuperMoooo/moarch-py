@@ -26,7 +26,8 @@ uv run lint-imports                       # modules talk only through public.py
 uv run alembic revision --autogenerate -m "<what changed>"
 uv run alembic upgrade head
 {% endif %}
-moarch-py create module <name>               # a new module: public.py + every layer, registered
+moarch-py create module <name>               # a new module: public.py, model, repository, crud/, registered
+moarch-py create capability <module> <name>  # one more thing a module does: a folder with router to mocks
 moarch-py create model <module> <name>       # another model in a module: class, schemas, repository, test
 moarch-py update                             # refresh generated files you have not edited (--diff to preview)
 moarch-py doctor                             # check the project; --fix repairs what needs no decision
@@ -56,11 +57,13 @@ app/
   db/models.py          imports every model, for Alembic and the tests  (# moarch:models)
   api/health.py         /health, /health/ready
   api/v1/router.py      mounts every module router                    (# moarch:routers)
-  modules/<name>/       public · models · schemas · repository · service · router · dependencies · mocks
+  modules/<name>/       public · models · repository · router (joins the folders below)
+    crud/               router · schemas · service · dependencies · mocks
+    <capability>/       the same five files, for one more thing the module does
 tests/
   conftest.py           app / client / session fixtures on a fresh in-memory DB per test;
                         mock_client: an app with MOCK_RESPONSES on and no tables
-  modules/<name>/       tests for that module
+  modules/<name>/       tests for that module, in the same folders
 ```
 
 ## Architecture rules
@@ -92,6 +95,14 @@ tests/
    - A foreign key to another module's table is a string
      (`ForeignKey("orders.id")`), which needs no import. Never import
      `db/models.py` from a module: it imports every module.
+   - **Inside a module, one folder per capability** (`crud/`, `refunds/`). New
+     behaviour that needs the module goes in a capability folder, made with
+     `moarch-py create capability`; behaviour with its own data that other
+     modules use is a new module. Never add `<something>_service.py` or
+     `<something>_router.py` at the top of a module.
+   - Tables and queries stay in the module's `models.py` and `repository.py`,
+     which its capabilities share. A module that still has every file at its
+     top predates capabilities: leave its files there unless asked to move them.
 3. **Schemas at the edge.** Endpoints accept `<Name>Create` / `<Name>Update`
    and return `<Name>Read` (or a page); never return a SQLAlchemy object or
    accept a `dict`.
@@ -105,8 +116,8 @@ tests/
    no blocking I/O (`requests`, `time.sleep`) in a request.
 7. **Types:** every function annotated; `uv run mypy app` stays clean. Models
    use `Mapped[...]` / `mapped_column`.
-8. **Keep the `# moarch:` anchor comments** (also at the end of a module's
-   `models.py`, `schemas.py` and `repository.py`). `moarch-py create` inserts above them.
+8. **Keep the `# moarch:` anchor comments** (also in a module's
+   `models.py`, `repository.py`, `router.py` and `crud/schemas.py`). `moarch-py create` inserts above them.
 {% if options.migrations %}
 9. **Schema changes are migrations.** After changing `models.py`, autogenerate
    a revision, *read it* (autogenerate misses renames and some type changes),
@@ -176,5 +187,5 @@ their own; otherwise read the matching `SKILL.md` before starting the task.
 {% endfor %}
 
 Generic skills can be installed beside these. Where one disagrees with this
-file (a `crud.py` layer, `HTTPException` in a service, sync SQLAlchemy, a
+file (a `crud.py` of query functions, `HTTPException` in a service, sync SQLAlchemy, a
 `requirements.txt`), this file wins.

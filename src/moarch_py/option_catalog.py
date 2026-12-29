@@ -114,27 +114,74 @@ OPTION_SPECS: tuple[ScaffoldSpec, ...] = (
     _file("users", f"{_USERS}/__init__.py", "auth/init.py.j2", "auth", _AUTH),
     _file("users-public", f"{_USERS}/public.py", "auth/public.py.j2", "auth", _AUTH),
     _file("users-models", f"{_USERS}/models.py", "auth/models.py.j2", "auth", _AUTH),
-    _file("users-schemas", f"{_USERS}/schemas.py", "auth/schemas.py.j2", "auth", _AUTH),
+    _file(
+        "users-schemas", f"{_USERS}/sign_in/schemas.py", "auth/sign_in/schemas.py.j2", "auth", _AUTH
+    ),
     _file("users-repository", f"{_USERS}/repository.py", "auth/repository.py.j2", "auth", _AUTH),
-    _file("users-passwords", f"{_USERS}/passwords.py", "auth/passwords.py.j2", "auth", _AUTH),
-    _file("users-tokens", f"{_USERS}/tokens.py", "auth/tokens.py.j2", "auth", _AUTH),
+    _file(
+        "users-passwords",
+        f"{_USERS}/sign_in/passwords.py",
+        "auth/sign_in/passwords.py.j2",
+        "auth",
+        _AUTH,
+    ),
+    _file(
+        "users-tokens", f"{_USERS}/sign_in/tokens.py", "auth/sign_in/tokens.py.j2", "auth", _AUTH
+    ),
     _file("users-parts", f"{_USERS}/parts.py", "auth/parts.py.j2", "auth", _AUTH),
-    _file("users-service", f"{_USERS}/service.py", "auth/service.py.j2", "auth", _AUTH),
+    _file(
+        "users-service", f"{_USERS}/sign_in/service.py", "auth/sign_in/service.py.j2", "auth", _AUTH
+    ),
     _file(
         "users-dependencies", f"{_USERS}/dependencies.py", "auth/dependencies.py.j2", "auth", _AUTH
     ),
     _file("users-router", f"{_USERS}/router.py", "auth/router.py.j2", "auth", _AUTH),
+    _file("users-sign-in", f"{_USERS}/sign_in/__init__.py", "auth/init.py.j2", "auth", _AUTH),
+    _file(
+        "users-sign-in-router",
+        f"{_USERS}/sign_in/router.py",
+        "auth/sign_in/router.py.j2",
+        "auth",
+        _AUTH,
+    ),
+    _file("users-refresh", f"{_USERS}/refresh/__init__.py", "auth/init.py.j2", "auth", _REFRESH),
+    _file(
+        "users-refresh-schemas",
+        f"{_USERS}/refresh/schemas.py",
+        "auth/refresh/schemas.py.j2",
+        "auth",
+        _REFRESH,
+    ),
+    _file(
+        "users-social-package", f"{_USERS}/social/__init__.py", "auth/init.py.j2", "auth", _SOCIAL
+    ),
+    _file(
+        "users-social-schemas",
+        f"{_USERS}/social/schemas.py",
+        "auth/social/schemas.py.j2",
+        "auth",
+        _SOCIAL,
+    ),
+    _file("users-email", f"{_USERS}/email/__init__.py", "auth/init.py.j2", "auth", _EMAIL_FLOWS),
+    _file(
+        "users-email-schemas",
+        f"{_USERS}/email/schemas.py",
+        "auth/email/schemas.py.j2",
+        "auth",
+        _EMAIL_FLOWS,
+    ),
+    _file("users-push-package", f"{_USERS}/push/__init__.py", "auth/init.py.j2", "auth", _PUSH),
     _file(
         "test-auth-api",
-        f"{_USERS_TESTS}/test_auth_api.py",
-        "auth/test_auth_api.py.j2",
+        f"{_USERS_TESTS}/sign_in/test_auth_api.py",
+        "auth/sign_in/test_auth_api.py.j2",
         "auth",
         _AUTH,
     ),
     _file(
         "test-passwords",
-        f"{_USERS_TESTS}/test_passwords.py",
-        "auth/test_passwords.py.j2",
+        f"{_USERS_TESTS}/sign_in/test_passwords.py",
+        "auth/sign_in/test_passwords.py.j2",
         "auth",
         _AUTH,
     ),
@@ -142,89 +189,95 @@ OPTION_SPECS: tuple[ScaffoldSpec, ...] = (
     # ── Refresh tokens ──
     _file(
         "users-refresh-tokens",
-        f"{_USERS}/refresh_tokens.py",
-        "auth/refresh_tokens.py.j2",
+        f"{_USERS}/refresh/tokens.py",
+        "auth/refresh/tokens.py.j2",
         "auth",
         _REFRESH,
     ),
     _file(
         "users-refresh-router",
-        f"{_USERS}/refresh_router.py",
-        "auth/refresh_router.py.j2",
+        f"{_USERS}/refresh/router.py",
+        "auth/refresh/router.py.j2",
         "auth",
         _REFRESH,
     ),
     _file(
         "test-refresh-tokens",
-        f"{_USERS_TESTS}/test_refresh_tokens.py",
-        "auth/test_refresh_tokens.py.j2",
+        f"{_USERS_TESTS}/refresh/test_refresh_tokens.py",
+        "auth/refresh/test_refresh_tokens.py.j2",
         "auth",
         _REFRESH,
     ),
     # ── Google and Apple sign-in ──
     _file(
-        "users-social", f"{_USERS}/social_sign_in.py", "auth/social_sign_in.py.j2", "auth", _SOCIAL
+        "users-social", f"{_USERS}/social/sign_in.py", "auth/social/sign_in.py.j2", "auth", _SOCIAL
     ),
     _file(
         "test-social",
-        f"{_USERS_TESTS}/test_social_sign_in.py",
-        "auth/test_social_sign_in.py.j2",
+        f"{_USERS_TESTS}/social/test_social_sign_in.py",
+        "auth/social/test_social_sign_in.py.j2",
         "auth",
         _SOCIAL,
     ),
     _file(
-        "users-google", f"{_USERS}/google_sign_in.py", "auth/google_sign_in.py.j2", "auth", _GOOGLE
+        "users-google", f"{_USERS}/social/google.py", "auth/social/google.py.j2", "auth", _GOOGLE
     ),
     _file(
         "test-google",
-        f"{_USERS_TESTS}/test_google_sign_in.py",
-        "auth/test_google_sign_in.py.j2",
+        f"{_USERS_TESTS}/social/test_google_sign_in.py",
+        "auth/social/test_google_sign_in.py.j2",
         "auth",
         _GOOGLE,
     ),
-    _file("users-apple", f"{_USERS}/apple_sign_in.py", "auth/apple_sign_in.py.j2", "auth", _APPLE),
+    _file("users-apple", f"{_USERS}/social/apple.py", "auth/social/apple.py.j2", "auth", _APPLE),
     _file(
         "test-apple",
-        f"{_USERS_TESTS}/test_apple_sign_in.py",
-        "auth/test_apple_sign_in.py.j2",
+        f"{_USERS_TESTS}/social/test_apple_sign_in.py",
+        "auth/social/test_apple_sign_in.py.j2",
         "auth",
         _APPLE,
     ),
     # ── Email verification and password reset (auth + email) ──
     _file(
         "users-email-verification",
-        f"{_USERS}/email_verification.py",
-        "auth/email_verification.py.j2",
+        f"{_USERS}/email/verification.py",
+        "auth/email/verification.py.j2",
         "auth",
         _EMAIL_FLOWS,
     ),
     _file(
         "users-email-flows",
-        f"{_USERS}/email_flows.py",
-        "auth/email_flows.py.j2",
+        f"{_USERS}/email/flows.py",
+        "auth/email/flows.py.j2",
         "auth",
         _EMAIL_FLOWS,
     ),
     _file(
         "users-email-router",
-        f"{_USERS}/email_router.py",
-        "auth/email_router.py.j2",
+        f"{_USERS}/email/router.py",
+        "auth/email/router.py.j2",
         "auth",
         _EMAIL_FLOWS,
     ),
     _file(
         "test-email-flows",
-        f"{_USERS_TESTS}/test_email_flows.py",
-        "auth/test_email_flows.py.j2",
+        f"{_USERS_TESTS}/email/test_email_flows.py",
+        "auth/email/test_email_flows.py.j2",
         "auth",
         _EMAIL_FLOWS,
     ),
     # ── Lockout ──
-    _file("users-lockout", f"{_USERS}/lockout.py", "auth/lockout.py.j2", "security", _LOCKOUT),
+    _file(
+        "users-lockout",
+        f"{_USERS}/sign_in/lockout.py",
+        "auth/sign_in/lockout.py.j2",
+        "security",
+        _LOCKOUT,
+    ),
     _file(
         "test-lockout",
-        f"{_USERS_TESTS}/test_lockout.py",
-        "auth/test_lockout.py.j2",
+        f"{_USERS_TESTS}/sign_in/test_lockout.py",
+        "auth/sign_in/test_lockout.py.j2",
         "security",
         _LOCKOUT,
     ),
@@ -249,8 +302,8 @@ OPTION_SPECS: tuple[ScaffoldSpec, ...] = (
     ),
     _file(
         "users-audit-events",
-        f"{_USERS}/audit_events.py",
-        "auth/audit_events.py.j2",
+        f"{_USERS}/sign_in/audit_events.py",
+        "auth/sign_in/audit_events.py.j2",
         "security",
         _on("auth", "audit_log"),
     ),
@@ -382,9 +435,13 @@ OPTION_SPECS: tuple[ScaffoldSpec, ...] = (
     _file(
         "test-storage", "tests/test_storage.py", "services/test_storage.py.j2", "services", _STORAGE
     ),
-    _file("users-push", f"{_USERS}/push.py", "services/push.py.j2", "services", _PUSH),
+    _file("users-push", f"{_USERS}/push/sender.py", "services/push.py.j2", "services", _PUSH),
     _file(
-        "test-push", f"{_USERS_TESTS}/test_push.py", "services/test_push.py.j2", "services", _PUSH
+        "test-push",
+        f"{_USERS_TESTS}/push/test_push.py",
+        "services/test_push.py.j2",
+        "services",
+        _PUSH,
     ),
     _file("services-guide", "docs/SERVICES.md", "services/SERVICES.md.j2", "docs", _SERVICES),
     # ── Observability: where the telemetry goes (request IDs and logs are core) ──
@@ -725,7 +782,6 @@ def _reexport(module: str, name: str) -> str:
 def _auth_inserts() -> tuple[AnchorInsert, ...]:
     users_router = f"{_USERS}/router.py"
     users_models = f"{_USERS}/models.py"
-    users_schemas = f"{_USERS}/schemas.py"
     users_repository = f"{_USERS}/repository.py"
     users_dependencies = f"{_USERS}/dependencies.py"
     users_public = f"{_USERS}/public.py"
@@ -802,18 +858,11 @@ def _auth_inserts() -> tuple[AnchorInsert, ...]:
             template="auth/insert/refresh_repository.py.j2",
         ),
         _insert(
-            "refresh-schemas",
-            users_schemas,
-            "module-schemas",
-            _REFRESH,
-            template="auth/insert/refresh_schemas.py.j2",
-        ),
-        _insert(
             "refresh-dependencies-import",
             users_dependencies,
             "parts-imports",
             _REFRESH,
-            text=_users_import("refresh_tokens", "RefreshTokens")
+            text=_users_import("refresh.tokens", "RefreshTokens")
             + "\n"
             + _users_import("repository", "RefreshTokenRepository"),
         ),
@@ -829,7 +878,7 @@ def _auth_inserts() -> tuple[AnchorInsert, ...]:
             users_router,
             "auth-router-imports",
             _REFRESH,
-            text=_users_import("refresh_router", "router as refresh_router"),
+            text=_users_import("refresh.router", "router as refresh_router"),
         ),
         _insert(
             "refresh-router",
@@ -843,7 +892,7 @@ def _auth_inserts() -> tuple[AnchorInsert, ...]:
             users_public,
             "public-imports",
             _REFRESH,
-            text=_reexport("refresh_tokens", "purge_expired_refresh_tokens"),
+            text=_reexport("refresh.tokens", "purge_expired_refresh_tokens"),
         ),
         _insert(
             "refresh-settings",
@@ -905,8 +954,8 @@ def _auth_inserts() -> tuple[AnchorInsert, ...]:
         ),
         _insert(
             "google-schemas",
-            users_schemas,
-            "module-schemas",
+            f"{_USERS}/social/schemas.py",
+            "social-schemas",
             _GOOGLE,
             template="auth/insert/google_schemas.py.j2",
         ),
@@ -915,7 +964,7 @@ def _auth_inserts() -> tuple[AnchorInsert, ...]:
             users_router,
             "auth-router-imports",
             _GOOGLE,
-            text=_users_import("google_sign_in", "router as google_router"),
+            text=_users_import("social.google", "router as google_router"),
         ),
         _insert(
             "google-router",
@@ -941,8 +990,8 @@ def _auth_inserts() -> tuple[AnchorInsert, ...]:
         ),
         _insert(
             "apple-schemas",
-            users_schemas,
-            "module-schemas",
+            f"{_USERS}/social/schemas.py",
+            "social-schemas",
             _APPLE,
             template="auth/insert/apple_schemas.py.j2",
         ),
@@ -951,7 +1000,7 @@ def _auth_inserts() -> tuple[AnchorInsert, ...]:
             users_router,
             "auth-router-imports",
             _APPLE,
-            text=_users_import("apple_sign_in", "router as apple_router"),
+            text=_users_import("social.apple", "router as apple_router"),
         ),
         _insert(
             "apple-router",
@@ -1005,18 +1054,11 @@ def _auth_inserts() -> tuple[AnchorInsert, ...]:
             template="auth/insert/email_repository.py.j2",
         ),
         _insert(
-            "email-flows-schemas",
-            users_schemas,
-            "module-schemas",
-            _EMAIL_FLOWS,
-            template="auth/insert/email_schemas.py.j2",
-        ),
-        _insert(
             "email-flows-dependencies-import",
             users_dependencies,
             "parts-imports",
             _EMAIL_FLOWS,
-            text=_users_import("email_verification", "EmailVerification")
+            text=_users_import("email.verification", "EmailVerification")
             + "\n"
             + _users_import("repository", "EmailCodeRepository")
             + f"\n{_IMPORT}.services.email import EmailSender",
@@ -1033,7 +1075,7 @@ def _auth_inserts() -> tuple[AnchorInsert, ...]:
             users_router,
             "auth-router-imports",
             _EMAIL_FLOWS,
-            text=_users_import("email_router", "router as email_router"),
+            text=_users_import("email.router", "router as email_router"),
         ),
         _insert(
             "email-flows-router",
@@ -1047,7 +1089,7 @@ def _auth_inserts() -> tuple[AnchorInsert, ...]:
             users_public,
             "public-imports",
             _EMAIL_FLOWS,
-            text=_reexport("email_flows", "CurrentVerifiedUser"),
+            text=_reexport("email.flows", "CurrentVerifiedUser"),
         ),
         _insert(
             "email-flows-settings",
@@ -1105,7 +1147,7 @@ def _auth_inserts() -> tuple[AnchorInsert, ...]:
             users_dependencies,
             "parts-imports",
             _LOCKOUT,
-            text=_users_import("lockout", "DatabaseLockout")
+            text=_users_import("sign_in.lockout", "DatabaseLockout")
             + "\n"
             + _users_import("repository", "LoginFailureRepository"),
         ),
@@ -1140,7 +1182,7 @@ def _auth_inserts() -> tuple[AnchorInsert, ...]:
             users_dependencies,
             "parts-imports",
             _on("auth", "audit_log"),
-            text=_users_import("audit_events", "AuditLogRecorder"),
+            text=_users_import("sign_in.audit_events", "AuditLogRecorder"),
         ),
         _insert(
             "audit-events-dependencies",
@@ -1155,16 +1197,16 @@ def _auth_inserts() -> tuple[AnchorInsert, ...]:
             users_public,
             "public-imports",
             _PUSH,
-            text=_reexport("push", "PushNotification")
+            text=_reexport("push.sender", "PushNotification")
             + "\n"
-            + _reexport("push", "PushNotifierDep"),
+            + _reexport("push.sender", "PushNotifierDep"),
         ),
         _insert(
             "push-import",
             _MAIN,
             "main-imports",
             _PUSH,
-            text=_users_import("push", "build_push_sender"),
+            text=_users_import("push.sender", "build_push_sender"),
         ),
         _insert(
             "push-state",
@@ -1509,7 +1551,7 @@ def _realtime_inserts() -> tuple[AnchorInsert, ...]:
             f"{_USERS}/public.py",
             "public-imports",
             _on("realtime", "auth"),
-            text=_reexport("tokens", "user_id_from_access_token"),
+            text=_reexport("sign_in.tokens", "user_id_from_access_token"),
         ),
         _insert(
             "websockets-router-import",

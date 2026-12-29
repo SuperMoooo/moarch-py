@@ -48,9 +48,10 @@ moarch-py init --pagination cursor  # how module lists page, without the questio
 moarch-py init --dry-run            # list every file it would write
 moarch-py init --no-install         # write the files, skip `uv add`
 
-moarch-py create module <name>      # a module: public.py + every layer, registered at the # moarch: anchors
+moarch-py create module <name>      # a module: public.py, model, repository and crud/, registered at the # moarch: anchors
 moarch-py create module <name> -p path/to/project --dry-run
 moarch-py create module <name> --pagination cursor   # this module pages by cursor, whatever the project's default
+moarch-py create capability <module> <name>   # one more thing a module does (orders refunds): its own folder
 moarch-py create model <module> <name>   # another model inside a module: class, schemas, repository, test
 
 moarch-py create auth [--no-refresh] [--google] [--apple]   # users, sign-in, tokens
@@ -157,7 +158,8 @@ shop-api/
 │   ├── db/                Base + naming convention, session, BaseRepository[Model], models registry
 │   ├── api/health.py      /health and /health/ready
 │   ├── api/v1/router.py   every module router, under /api/v1
-│   └── modules/<name>/    public · models · schemas · repository · service · router · dependencies · mocks
+│   └── modules/<name>/    public · models · repository · router, and a folder per capability
+│       └── crud/          router · schemas · service · dependencies · mocks
 └── tests/                 a fresh in-memory database per test; no server needed
 ```
 
@@ -259,13 +261,26 @@ only its `public.py`, which hands out schemas and functions, never models. An
 fails when a module reaches into another's internals. Its wildcards cover
 every module, so a new module needs no config change.
 
+**The capabilities:** inside a module, each thing it does is a folder with its
+own router, schemas, service and mocks. `create module orders` starts with
+`crud/`; `create capability orders refunds` adds `refunds/` at
+`/api/v1/orders/refunds`. Tables and queries stay at the top of the module,
+where its capabilities share them
+([ADR 0011](docs/adr/0011-modules-are-split-by-capability.md)).
+
+**Modules from before 2.0.0** have every file at the top. They keep working,
+`create model` and `create capability` add to them, and moarch-py never moves
+them. Only options that add sign-in code (`create auth --google`, `create
+security lockout`, `create service email` or `push`) refuse a `users` module in
+that layout.
+
 **Mock responses:** set `MOCK_RESPONSES=true` and every module answers from
-the sample data in its `mocks.py` instead of the database: the same URLs,
+the sample data in its `mocks.py` files instead of the database: the same URLs,
 schemas and 404s, nothing stored, and an `X-Mock-Response: true` header. A
 client app can be built and tested before any real data exists, or with no
 database running. The settings refuse it in production.
 
-**The layers**, inside each module: `router → service → repository → session`. Routers speak HTTP
+**The layers**, inside each capability: `router → service → repository → session`. Routers speak HTTP
 and return schemas; services hold the rules and commit; repositories are the
 only code that queries, and only flush. See the generated
 `docs/ARCHITECTURE.md`.
@@ -287,6 +302,7 @@ step-by-step skills, with pointers in `.claude/skills/`:
 | Skill | For |
 | --- | --- |
 | `moarch-add-module` | A new business module through every layer and its public.py, with its migration and tests |
+| `moarch-add-capability` | One more thing an existing module does, in its own folder |
 | `moarch-write-tests` | API and service tests on the in-memory database |
 | `moarch-fix-bug` | Reproduce with a failing test first, fix in the owning layer |
 | `moarch-review` | Review a diff against the architecture rules |

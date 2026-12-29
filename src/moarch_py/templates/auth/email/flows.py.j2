@@ -8,7 +8,7 @@ from app.core.config import Settings
 from app.core.errors import PermissionDeniedError
 from app.db.session import SessionDep
 from app.modules.users.dependencies import AuthPartsDep, CurrentUser
-from app.modules.users.email_verification import (
+from app.modules.users.email.verification import (
     RESET_PASSWORD,
     VERIFY_EMAIL,
     EmailCodes,
@@ -18,9 +18,9 @@ from app.modules.users.email_verification import (
 )
 from app.modules.users.models import User
 from app.modules.users.parts import AuthEvent, AuthParts
-from app.modules.users.passwords import check_password_policy, hash_password
+from app.modules.users.sign_in.passwords import check_password_policy, hash_password
 from app.modules.users.repository import EmailCodeRepository, UserRepository
-from app.modules.users.schemas import SignedInUser
+from app.modules.users.sign_in.schemas import SignedInUser
 from app.services.email import EmailSender, OutgoingEmail
 
 

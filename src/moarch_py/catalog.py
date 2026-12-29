@@ -20,9 +20,17 @@ __all__ = ["CATALOG", "INSERTS", "PROJECT_SKILLS", "AnchorInsert", "ScaffoldSpec
 # what an agent matches a task against, so it says when to use the skill.
 PROJECT_SKILLS: tuple[tuple[str, str], ...] = (
     (
+        "add-capability",
+        "Add a capability to an existing module — one more thing it does, such as refunds "
+        "in orders — as a folder with its own router, schemas, service, mocks and tests, "
+        "using `moarch-py create capability`. Use when asked to add behaviour, a flow or "
+        "endpoints that belong to a module the project already has, or when a module has "
+        "grown too many files.",
+    ),
+    (
         "add-module",
         "Add a new module to this moarch-py modular monolith — a business area with its own "
-        "tables, endpoints and rules. Scaffolds every layer and its public.py with "
+        "tables, endpoints and rules. Scaffolds its public.py, model and crud capability with "
         "`moarch-py create module`, then fills in the model, schemas, repository, service, "
         "router, public interface, migration and tests. Use when asked to add a module, "
         "feature, resource, entity or endpoints for a new kind of data.",

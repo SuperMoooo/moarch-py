@@ -105,6 +105,15 @@ def has_anchor(source: str, anchor: str) -> bool:
     return any(line.strip() in markers for line in source.splitlines())
 
 
+def insert_before_line(source: str, line: str, snippet: str) -> str | None:
+    """[source] with [snippet] on the line above [line], or None when [line] is not in it."""
+    lines = source.splitlines(keepends=True)
+    for index, existing in enumerate(lines):
+        if existing.strip() == line:
+            return "".join([*lines[:index], f"{snippet}\n", *lines[index:]])
+    return None
+
+
 def insert_at_anchor(source: str, anchor: str, snippet: str, *, relative_path: str) -> str:
     """Returns [source] with [snippet] inserted on the lines above `# moarch:<anchor>`.
 

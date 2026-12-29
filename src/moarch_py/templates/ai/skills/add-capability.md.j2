@@ -1,0 +1,48 @@
+{% set title = "Add a capability to a module" %}
+{% include "ai/skills/_header.md.j2" %}
+
+A capability is one thing a module does beyond its basic CRUD: `refunds` and
+`shipping` in `orders`. It is a folder inside the module with its own router,
+schemas, service, mocks and tests.
+
+## 1. Check it is a capability
+
+| The new behaviour… | Make |
+|---|---|
+| makes no sense without the module (refunds need orders) | a capability |
+| has its own data and other modules use it (payments) | a new module (`moarch-add-module`) |
+| is one more rule or endpoint on the module's own rows | nothing: add it to `crud/` |
+
+## 2. Scaffold
+
+```bash
+moarch-py create capability <module> <name>   # e.g. moarch-py create capability orders refunds
+```
+
+It writes `app/modules/<module>/<name>/` with one example endpoint at
+`/api/v1/<module>/<name>`, its test in `tests/modules/<module>/<name>/`, and
+mounts the router ahead of `crud`. Keep that order: `crud`'s
+`/<module>/{id}` would otherwise answer for the capability's path.
+
+## 3. Make it real
+
+1. **Tables** stay in the module's `models.py`, and queries in its
+   `repository.py`, because capabilities share them. A new table is
+   `moarch-py create model <module> <plural_name>`{% if options.migrations %}, then a migration{% endif %}.
+2. **`schemas.py`**: replace the example with this capability's request and
+   response bodies.
+3. **`service.py`**: replace `read_status` with the rules. Give the service the
+   repositories it needs in `__init__`, and build them in `dependencies.py`.
+4. **`router.py`**: one service call per endpoint, returning a schema.
+5. **`mocks.py`**: override every public method of the service.
+
+## 4. Keep the walls
+
+- Other modules still import only the module's `public.py`; export there what
+  they need from the capability. `uv run lint-imports` checks it.
+- Two capabilities of one module may import each other, but never in a circle.
+  Something both need moves to the top of the module.
+- Update the generated test to the real endpoint, and add one test per rule
+  (`moarch-write-tests`).
+
+{% include "ai/skills/_done.md.j2" %}
