@@ -9,3 +9,7 @@ class LinkedIdentityRepository(BaseRepository[LinkedIdentity]):
             LinkedIdentity.provider == provider, LinkedIdentity.subject == subject
         )
         return await self.session.scalar(query)
+
+    async def delete_all_for(self, user_id: int) -> None:
+        """Unlinks every Google and Apple account of the user."""
+        await self.session.execute(delete(LinkedIdentity).where(LinkedIdentity.user_id == user_id))

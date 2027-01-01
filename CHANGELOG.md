@@ -1,5 +1,45 @@
 # Changelog
 
+## 2.1.1 — 01/01/2027
+
+- **New: `-h` shows the help** of every command, like `--help`.
+
+Security fixes in generated projects:
+
+- **An unverified account goes to the proven owner of its address**
+  (docs/adr/0014). Someone could register with your address, wait for you to
+  sign in with Google or Apple, and stay in the account. Their password,
+  sessions and access tokens now stop working.
+- **A Google Play receipt cannot point at another purchase.** The receipt and
+  product went into Google's URL as sent, so one purchase could unlock other
+  accounts and dearer products.
+- **An unset `ENVIRONMENT` means production.** It meant `local`, where the
+  public placeholder `JWT_SECRET` is accepted. docker-compose sets `local`.
+- **Sentry gets no request bodies, local variables or SQL parameters.** They
+  held passwords and reset codes. Database errors no longer print their
+  parameters either, unless `DATABASE_ECHO` is on.
+- **An idempotency key belongs to the user, not to their access token**, so a
+  retry after a token refresh no longer runs the write again. Answers of
+  `/auth/` endpoints, which carry tokens, are never stored, and answers older
+  than 24 hours are deleted.
+- **`create module` and `create capability` ask for a signed-in caller** in a
+  project with sign-in. `--public` leaves the endpoints open. Any signed-in
+  user can still change any row: filter by `user.id` where rows have an owner.
+
+In an existing project:
+
+1. Run `moarch-py update`. It brings the `ENVIRONMENT`, Sentry and idempotency
+   fixes to files you have not edited. Set `ENVIRONMENT` wherever the app runs
+   without one.
+2. With idempotency, create a migration for its new index, and delete the stored
+   answers once, because they may hold tokens: `DELETE FROM idempotency_keys`.
+3. `update` never changes a module, so bring these over by hand from a new
+   project: `modules/users/` (then a migration for `users.token_version`),
+   `modules/purchases/verifiers.py`, and `user: CurrentUser` in the routers of
+   modules you created.
+4. If you used Sentry, delete the events of failed `/auth/` requests. Consider
+   the passwords in them exposed.
+
 ## 2.1.0 — 01/01/2027
 
 The endpoints every mobile app asks for, matching the Flutter moarch 13.1.0.

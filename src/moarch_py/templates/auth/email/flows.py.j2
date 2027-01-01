@@ -124,9 +124,10 @@ class EmailFlows:
         if user is None:
             raise InvalidEmailCodeError
         await self.codes.consume(user.id, RESET_PASSWORD, code)
-        user.password_hash = await hash_password(new_password)
         if user.email_verified_at is None:
+            await self.parts.shut_out_everyone(user)
             user.email_verified_at = datetime.now(UTC)
+        user.password_hash = await hash_password(new_password)
         await self.users.save(user)
         await self.stored_codes.delete_all_for(user.id)
         await self.parts.end_all_sessions(user.id)

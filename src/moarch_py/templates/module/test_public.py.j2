@@ -1,9 +1,19 @@
+{% if requires_sign_in %}
+import pytest
+{% endif %}
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.{{ module.package }}.public import find_{{ module.singular_snake }}
 
 URL = "/api/v1/{{ module.url_path }}"
+{% if requires_sign_in %}
+
+
+@pytest.fixture(autouse=True)
+def sign_in(client: AsyncClient, signed_in_headers: dict[str, str]) -> None:
+    client.headers.update(signed_in_headers)
+{% endif %}
 
 
 async def test_find_returns_the_{{ module.singular_snake }}_as_a_schema(client: AsyncClient, session: AsyncSession) -> None:

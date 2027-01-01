@@ -8,6 +8,7 @@ x-app: &app
   # A dependency (the broker, Redis) may still be starting.
   restart: on-failure
   environment:
+    ENVIRONMENT: ${ENVIRONMENT:-local}
     LOG_FORMAT: json
 {% if database.runs_in_container %}
     DATABASE_URL: {{ database.compose_url(name.snake) }}

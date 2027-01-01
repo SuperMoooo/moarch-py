@@ -4,6 +4,12 @@ from pydantic import ValidationError
 from app.core.config import Environment, Settings
 
 
+def test_an_unset_environment_means_production(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("ENVIRONMENT", raising=False)
+
+    assert Settings.model_fields["environment"].default is Environment.PRODUCTION
+
+
 def test_mock_responses_are_refused_in_production() -> None:
     with pytest.raises(ValidationError, match="MOCK_RESPONSES"):
         Settings(environment=Environment.PRODUCTION, mock_responses=True)

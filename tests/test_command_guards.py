@@ -223,3 +223,10 @@ def _commit_all(root: Path) -> None:
     subprocess.run(
         ["git", *identity, "commit", "-qm", "work"], cwd=root, check=True, capture_output=True
     )
+
+
+@pytest.mark.parametrize("command", [[], ["init"], ["create"], ["create", "auth"], ["release"]])
+def test_short_help_works_on_every_command(command: list[str]) -> None:
+    result = _moarch(*command, "-h")
+    assert result.exit_code == 0, result.output
+    assert "Usage:" in result.output

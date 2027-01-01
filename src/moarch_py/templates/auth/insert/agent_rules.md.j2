@@ -1,3 +1,8 @@
+- **Being signed in is not owning the row.** `create module` and `create
+  capability` ask for a signed-in caller (`--public` leaves them open), but any
+  user can then read and change any row. For data that belongs to someone, store
+  `user.id` on the row and have the service filter by it, answering 404 for
+  another user's.
 - **Protect an endpoint with `user: CurrentUser`** from `modules/users/public.py`
   (401 without a valid access token). It is a `SignedInUser` schema with the
   user's `id`; store that id in your own tables, never a foreign key into

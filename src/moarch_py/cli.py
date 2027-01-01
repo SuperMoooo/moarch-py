@@ -55,6 +55,7 @@ app = typer.Typer(
     name="moarch-py",
     help="Scaffold and grow modular-monolith FastAPI projects on uv.",
     no_args_is_help=True,
+    context_settings={"help_option_names": ["-h", "--help"]},
 )
 create_app = typer.Typer(help="Add a piece to an existing moarch-py project.", no_args_is_help=True)
 app.add_typer(create_app, name="create")
@@ -178,6 +179,10 @@ def create_module(
             help="How this module's list pages (offset | cursor); default: the project's.",
         ),
     ] = None,
+    public: Annotated[
+        bool,
+        typer.Option("--public", help="Endpoints anyone may call, in a project with sign-in."),
+    ] = False,
 ) -> None:
     """A module: public.py for other modules, its model and repository, and a crud capability."""
     _run(
@@ -188,6 +193,7 @@ def create_module(
                 dry_run=dry_run,
                 force=force,
                 pagination=pagination,
+                is_public=public,
             )
         )
     )
@@ -227,11 +233,17 @@ def create_capability(
     dry_run: Annotated[
         bool, typer.Option("--dry-run", help="List what would be written; write nothing.")
     ] = False,
+    public: Annotated[
+        bool,
+        typer.Option("--public", help="An endpoint anyone may call, in a project with sign-in."),
+    ] = False,
 ) -> None:
     """A folder in a module for one thing it does: router, schemas, service, mocks and a test."""
     _run(
         lambda: run_create_capability(
-            CreateCapabilityRequest(module=module, name=name, project_root=project, dry_run=dry_run)
+            CreateCapabilityRequest(
+                module=module, name=name, project_root=project, dry_run=dry_run, is_public=public
+            )
         )
     )
 

@@ -148,6 +148,7 @@ def test_a_dry_run_lists_the_capability_and_writes_nothing(project: Path) -> Non
     [
         ["auth", "--google"],
         ["security", "lockout"],
+        ["security", "idempotency"],
         ["service", "email"],
         ["service", "push"],
     ],
@@ -161,7 +162,7 @@ def test_flat_sign_in_code_never_gets_files_it_cannot_import(
 
     output = _moarch("create", *command, "--no-install", expected_exit=1)
 
-    assert "from before moarch-py 2.1" in output
+    assert "from before moarch-py 2.1.1" in output
     assert _python_files(project) == before
 
 
@@ -170,12 +171,40 @@ def test_sign_in_code_without_sessions_never_gets_files_it_cannot_import(project
     # As 2.0.x wrote it: capability folders, and no account/.
     for path in (project / "app/modules/users/account").iterdir():
         path.unlink()
+    _drop_credential_stores(project)
     before = _python_files(project)
 
     output = _moarch("create", "service", "email", "--no-install", expected_exit=1)
 
-    assert "from before moarch-py 2.1" in output
+    assert "from before moarch-py 2.1.1" in output
     assert _python_files(project) == before
+
+
+def test_sign_in_code_from_2_1_0_gets_no_option_that_needs_the_current_one(project: Path) -> None:
+    _moarch("create", "auth", "--no-install")
+    _drop_credential_stores(project)
+
+    output = _moarch("create", "service", "email", "--no-install", expected_exit=1)
+
+    assert "from before moarch-py 2.1.1" in output
+
+
+def test_new_endpoints_need_a_signed_in_caller_unless_public(project: Path) -> None:
+    _moarch("create", "auth", "--no-install")
+
+    _moarch("create", "module", "invoices")
+    _moarch("create", "module", "articles", "--public")
+    _moarch("create", "capability", "invoices", "exports")
+    _moarch("create", "capability", "invoices", "samples", "--public")
+
+    modules = project / "app/modules"
+    guarded = (modules / "invoices/crud/router.py").read_text(encoding="utf-8")
+    assert guarded.count("user: CurrentUser") == 5
+    assert "CurrentUser" not in (modules / "articles/crud/router.py").read_text(encoding="utf-8")
+    assert "user: CurrentUser" in (modules / "invoices/exports/router.py").read_text("utf-8")
+    assert "CurrentUser" not in (modules / "invoices/samples/router.py").read_text("utf-8")
+    # A project without sign-in has no CurrentUser to ask for.
+    assert "CurrentUser" not in (modules / "orders/crud/router.py").read_text("utf-8")
 
 
 def test_flat_sign_in_code_still_takes_options_that_leave_it_alone(project: Path) -> None:
@@ -221,3 +250,10 @@ def _flatten_users(project: Path) -> None:
     """Leaves users as before 2.0.0, where its service was at the top of the module."""
     users = project / "app/modules/users"
     (users / "sign_in/service.py").rename(users / "service.py")
+
+
+def _drop_credential_stores(project: Path) -> None:
+    """Leaves users as before 2.1.1, where an unverified account could not be taken back."""
+    parts = project / "app/modules/users/parts.py"
+    source = parts.read_text(encoding="utf-8")
+    parts.write_text(source.replace("class CredentialStore", "class Old"), encoding="utf-8")

@@ -21,7 +21,8 @@ moarch-py create capability <module> <name>   # e.g. moarch-py create capability
 
 It writes `app/modules/<module>/<name>/` with one example endpoint at
 `/api/v1/<module>/<name>`, its test in `tests/modules/<module>/<name>/`, and
-mounts the router ahead of `crud`. Keep that order: `crud`'s
+mounts the router ahead of `crud`. In a project with sign-in the endpoint needs a
+signed-in caller, unless you add `--public`. Keep that order: `crud`'s
 `/<module>/{id}` would otherwise answer for the capability's path.
 
 ## 3. Make it real

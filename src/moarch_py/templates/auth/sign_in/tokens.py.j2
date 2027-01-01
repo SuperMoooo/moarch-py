@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 import jwt
 
 from app.core.config import Settings
+from app.modules.users.models import User
 
 _ALGORITHM = "HS256"
 
@@ -17,14 +18,16 @@ class AccessToken:
 
     user_id: int
     session_id: str
+    version: int
 
 
-def create_access_token(user_id: int, session_id: str, settings: Settings) -> str:
-    """A signed token for [user_id]'s session, valid for `ACCESS_TOKEN_MINUTES`."""
+def create_access_token(user: User, session_id: str, settings: Settings) -> str:
+    """A signed token for [user]'s session, valid for `ACCESS_TOKEN_MINUTES`."""
     now = datetime.now(UTC)
     claims = {
-        "sub": str(user_id),
+        "sub": str(user.id),
         "sid": session_id,
+        "ver": user.token_version,
         "type": _ACCESS,
         "iat": now,
         "exp": now + timedelta(minutes=settings.access_token_minutes),
@@ -39,14 +42,16 @@ def read_access_token(token: str, settings: Settings) -> AccessToken | None:
             token,
             settings.jwt_secret,
             algorithms=[_ALGORITHM],
-            options={"require": ["sub", "sid", "exp", "type"]},
+            options={"require": ["sub", "sid", "ver", "exp", "type"]},
         )
     except jwt.InvalidTokenError:
         return None
-    subject, session_id = claims["sub"], claims["sid"]
+    subject, session_id, version = claims["sub"], claims["sid"], claims["ver"]
     if claims["type"] != _ACCESS or not isinstance(subject, str) or not subject.isdigit():
         return None
-    return AccessToken(user_id=int(subject), session_id=str(session_id))
+    if not isinstance(version, int):
+        return None
+    return AccessToken(user_id=int(subject), session_id=str(session_id), version=version)
 
 
 def user_id_from_access_token(token: str, settings: Settings) -> int | None:

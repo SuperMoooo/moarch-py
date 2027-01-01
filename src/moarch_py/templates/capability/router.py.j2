@@ -2,6 +2,9 @@ from fastapi import APIRouter
 
 from app.modules.{{ module.package }}.{{ capability.package }}.dependencies import {{ capability.class_prefix }}ServiceDep
 from app.modules.{{ module.package }}.{{ capability.package }}.schemas import {{ capability.class_prefix }}Status
+{% if requires_sign_in %}
+from app.modules.users.public import CurrentUser
+{% endif %}
 
 router = APIRouter(
     prefix="/{{ module.url_path }}/{{ capability.url_path }}", tags=["{{ module.plural_title }}"]
@@ -9,6 +12,6 @@ router = APIRouter(
 
 
 @router.get("")
-async def read_{{ capability.package }}_status(service: {{ capability.class_prefix }}ServiceDep) -> {{ capability.class_prefix }}Status:
+async def read_{{ capability.package }}_status({% if requires_sign_in %}user: CurrentUser, {% endif %}service: {{ capability.class_prefix }}ServiceDep) -> {{ capability.class_prefix }}Status:
     """An example endpoint: replace it with what {{ capability.title }} needs."""
     return await service.read_status()

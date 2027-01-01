@@ -46,8 +46,10 @@ from moarch_py.pyproject_file import (
 )
 from moarch_py.refresh import FileCheck, FileStatus, classify, files_to_write
 from moarch_py.scaffold import (
+    IDEMPOTENCY_SLUGS,
     PYTHON_VERSION,
     WrittenByNewerError,
+    cannot_name_idempotent_callers,
     has_outdated_users,
     is_left_to_create,
     is_module_file,
@@ -61,6 +63,7 @@ from moarch_py.scaffold import (
     plan_options,
     plan_project,
     render_catalog,
+    requires_sign_in,
 )
 from moarch_py.terminal import FAILED, OK, WARNING, console
 from moarch_py.uv_runner import CommandFailedError, find_tool, run, uv_version
@@ -331,6 +334,7 @@ class CreateModuleRequest:
     dry_run: bool
     force: bool
     pagination: Pagination | None = None
+    is_public: bool = False
 
 
 def run_create_module(request: CreateModuleRequest) -> None:
@@ -344,7 +348,7 @@ def run_create_module(request: CreateModuleRequest) -> None:
     if module.package in manifest.modules and not request.force:
         raise UsageError(f"Module '{module.package}' already exists (--force to regenerate it).")
 
-    plan = plan_module(root, manifest, module, request.pagination)
+    plan = plan_module(root, manifest, module, request.pagination, is_public=request.is_public)
     if request.dry_run:
         _print_plan(plan, title=f"Would create module {module.package}")
         _refuse_conflicts(plan, force=request.force)
@@ -359,6 +363,11 @@ def run_create_module(request: CreateModuleRequest) -> None:
     console.print(f"  route: /api/v1/{module.url_path}   model: {module.model_class}")
     module_dir = f"{APP_PACKAGE}/modules/{module.package}"
     console.print(f"  other modules import only {module_dir}/public.py")
+    if requires_sign_in(manifest, is_public=request.is_public):
+        console.print(
+            "  endpoints need a signed-in caller, and any user can change any row: "
+            "filter by user.id if rows belong to someone"
+        )
     console.print("\n[bold]Next:[/]")
     console.print(f"  edit the columns in {module_dir}/models.py")
     if "migrations" in manifest.stack:
@@ -464,6 +473,7 @@ class CreateCapabilityRequest:
     name: str
     project_root: Path
     dry_run: bool
+    is_public: bool = False
 
 
 def run_create_capability(request: CreateCapabilityRequest) -> None:
@@ -473,7 +483,7 @@ def run_create_capability(request: CreateCapabilityRequest) -> None:
     module = ModuleName.of_existing(request.module)
     capability = CapabilityName.parse(request.name)
 
-    plan = plan_capability(root, module, capability)
+    plan = plan_capability(root, manifest, module, capability, is_public=request.is_public)
     if request.dry_run:
         _print_plan(plan, title=f"Would add {capability.package} to module {module.package}")
         _refuse_conflicts(plan, force=False)
@@ -728,10 +738,13 @@ def run_update(request: UpdateRequest) -> None:
     options = options_from_manifest(manifest)
     # An older users module does not match the current files, so they are not compared.
     skips_users = has_outdated_users(root)
+    skips_idempotency = cannot_name_idempotent_callers(root)
     specs = [
         spec
         for spec in CATALOG
-        if spec.when(options) and not (skips_users and is_users_file(spec.path))
+        if spec.when(options)
+        and not (skips_users and is_users_file(spec.path))
+        and not (skips_idempotency and spec.slug in IDEMPOTENCY_SLUGS)
     ]
     if request.show_list:
         _print_update_names(specs)

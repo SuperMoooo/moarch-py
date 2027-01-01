@@ -54,6 +54,14 @@ class SessionBound(Protocol):
         ...
 
 
+class CredentialStore(Protocol):
+    """Another way into an account than its password: a linked identity, an emailed code."""
+
+    async def delete_all_for(self, user_id: int) -> None:
+        """Drops every one the user has."""
+        ...
+
+
 class LoginLockout(Protocol):
     """Lockout after repeated wrong passwords (`create security lockout`)."""
 
@@ -101,6 +109,7 @@ class AuthParts:
     lockout: LoginLockout | None = None
     verification: VerificationSender | None = None
     session_bound: list[SessionBound] = field(default_factory=list)
+    credentials: list[CredentialStore] = field(default_factory=list)
     events: list[AuthEventRecorder] = field(default_factory=lambda: [LoggingAuthEvents()])
 
     async def record(self, event: AuthEvent, user_id: int | None, **details: str) -> None:
@@ -117,3 +126,11 @@ class AuthParts:
         """Ends every session of the user, except [keep]."""
         for part in self.session_bound:
             await part.end_all_sessions(user_id, keep=keep)
+
+    async def shut_out_everyone(self, user: User) -> None:
+        """Takes away every way into the account, before its address's proven owner gets one."""
+        user.password_hash = None
+        user.token_version += 1
+        for store in self.credentials:
+            await store.delete_all_for(user.id)
+        await self.end_all_sessions(user.id)

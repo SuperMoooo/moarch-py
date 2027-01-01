@@ -1,4 +1,5 @@
 from typing import Protocol
+from urllib.parse import quote
 
 from fastapi import status
 
@@ -9,6 +10,9 @@ _ANDROID_PUBLISHER_SCOPE = "https://www.googleapis.com/auth/androidpublisher"
 
 # Play's purchaseState: 0 purchased, 1 cancelled, 2 pending.
 _PURCHASED = 0
+
+# Quoting leaves these as they are, and a URL reads them as "here" and "one up".
+_PATH_STEPS = frozenset({".", ".."})
 
 
 class StoreNotConfiguredError(AppError):
@@ -35,9 +39,12 @@ class GooglePlayVerifier:
 
     async def verify(self, product_id: str, receipt: str) -> bool:
         """[receipt] is the purchase token Play gave the app."""
+        if {product_id, receipt} & _PATH_STEPS:
+            return False
         url = (
             "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/"
-            f"{self.package_name}/purchases/products/{product_id}/tokens/{receipt}"
+            f"{self.package_name}/purchases/products/{quote(product_id, safe='')}"
+            f"/tokens/{quote(receipt, safe='')}"
         )
         headers = await self.account.headers(_ANDROID_PUBLISHER_SCOPE)
         response = await self.account.http.get(url, headers=headers)

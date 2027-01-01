@@ -93,7 +93,8 @@ subclass, so the router cannot tell the difference: same URLs, same
 schemas, same 404s, but the data comes from fixed samples and nothing is
 stored. Every response carries `X-Mock-Response: true`. A client app can
 then be built and tested before any real data exists, or with no database
-running. `Settings` refuses the flag when `ENVIRONMENT=production`.
+running. With sign-in in the project, every caller then counts as a sample user
+with ID 0. `Settings` refuses the flag when `ENVIRONMENT=production`.
 
 ## Rules
 

@@ -5,5 +5,8 @@ A client that may retry a write (a payment, an order) sends a unique
 first request runs; a retry gets the stored answer with
 `Idempotent-Replayed: true`. A retry while the first still runs gets 409, the
 same key with a different body 422. 5xx answers are not kept, so the client
-can retry those for real. Keys are per caller (`Authorization` header) and
-last 24 hours, in the `idempotency_keys` table.
+can retry those for real. Keys are per caller: the signed-in user, so a retry
+after a token refresh still counts, or the `Authorization` header without one.
+They last 24 hours in the `idempotency_keys` table, and the next keyed write
+deletes older ones. `/auth/` endpoints ignore the header, because their answers
+carry tokens.
