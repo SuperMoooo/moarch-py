@@ -1,7 +1,12 @@
-## Cache
+### Cache
 
-`services/cache.py`, on the shared Redis. `cache: CacheDep`, then
-`await cache.get("price:1", Price)` and
-`await cache.set("price:1", price, ttl_seconds=60)`. Values are Pydantic
-models, validated when read back. Delete a key when the data behind it
-changes, and keep TTLs short.
+Keeps an answer for a while, so the same question is not worked out twice
+(`services/cache.py`, on the shared Redis). With `cache: CacheDep`:
+
+```python
+price = await cache.get("price:1", Price)
+await cache.set("price:1", price, ttl_seconds=60)
+```
+
+Values are Pydantic models, checked when read back. Delete a key when its data
+changes, and keep the times short.

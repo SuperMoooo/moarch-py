@@ -1,8 +1,7 @@
-## Email verification, password reset and changing address
+### Emailed codes
 
-Each emails a code the user enters in the app; there are no links. It has
-`EMAIL_CODE_LENGTH` digits: 6, or up to 12. Keep the Flutter app's
-`ApiConstants.emailCodeLength` the same.
+To verify an address, change it or reset a password, the user gets a code by
+email and types it in the app. There are no links.
 
 | Endpoint | Body | Does |
 | --- | --- | --- |
@@ -13,17 +12,15 @@ Each emails a code the user enters in the app; there are no links. It has
 | `POST /auth/password/forgot` | `{email}` | Emails a reset code |
 | `POST /auth/password/reset` | `{email, code, password}` | Sets the password and signs out every device |
 
-Use `CurrentVerifiedUser` (from `public.py`) instead of `CurrentUser` for
-endpoints that need a confirmed address; it answers 403 before.
-
-`/password/forgot` answers 202 whether or not the address has an account, and
-sends the email after answering, so neither the answer nor its timing tells.
-
-So few digits can be guessed, so a code works once, for 15 minutes, for the
-account it was sent to, and stops after 5 tries. A new code replaces the last
-one, and an account gets at most 5 per hour for each purpose: then 429
-`too_many_codes`, while `/password/forgot` still answers 202 and sends
-nothing. The limits are at the top of `email/verification.py`.
-
-Codes are stored as hashes keyed with `JWT_SECRET`. A mail server that is down is logged; the request still succeeds. The
-emails are in `app/emails/` (docs/SERVICES.md).
+- **Need a confirmed address?** Use `CurrentVerifiedUser` instead of
+  `CurrentUser`; it answers 403 until then.
+- **Length:** `EMAIL_CODE_LENGTH` digits, 6 to 12. Keep the Flutter app's
+  `ApiConstants.emailCodeLength` the same.
+- **Limits**, because short codes can be guessed: one use, 15 minutes, 5 tries,
+  5 codes an hour per account and purpose, then 429 `too_many_codes`. Change
+  them at the top of `email/verification.py`.
+- **`/password/forgot` always answers 202**, before sending, even past the
+  limit, so nobody can learn which addresses have an account.
+- Codes are stored as hashes keyed with `JWT_SECRET`. If the mail server is
+  down, it is logged and the request still succeeds.
+- The emails are in `app/emails/` (docs/SERVICES.md).

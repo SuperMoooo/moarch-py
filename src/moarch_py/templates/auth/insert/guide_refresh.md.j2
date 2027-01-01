@@ -1,12 +1,11 @@
-## Refresh tokens
+### Refresh tokens
 
-`POST /auth/refresh` with `{refresh_token}` returns a new pair. Each refresh
-token works once; the response carries the next one. They are random strings
-stored as SHA-256 hashes, valid `REFRESH_TOKEN_DAYS` (30).
+They keep the user signed in: when the access token runs out, the app trades
+its refresh token for a new pair without asking for the password.
 
-A token presented again after it was traded means a copy exists, so its
-whole session ends: thief and user both sign in again, and a `refresh_token_reused` event is logged. One
-consequence: an app that sends the same refresh twice at once (two requests
-racing after a 401) signs itself out, so refresh from one place in the app.
-
-`POST /auth/logout` revokes every refresh token of the session.
+- `POST /auth/refresh` `{refresh_token}` returns a new pair. Valid
+  `REFRESH_TOKEN_DAYS` (30); only their SHA-256 hashes are stored.
+- **Each works once.** One used twice means somebody copied it, so its session
+  ends and `refresh_token_reused` is logged.
+- **Refresh from one place in the app.** Two requests refreshing at the same
+  time look like a copy, and sign the user out.

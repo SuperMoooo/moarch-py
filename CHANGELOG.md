@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.1.2 — 01/01/2027
+
+- **Every guide starts with a short version for everyone**: what the part is
+  for, with one everyday example. The technical part follows, in tables and
+  steps instead of long paragraphs. This covers the README and everything in a
+  generated project's `docs/`.
+- In an existing project, `moarch-py update docs` refreshes the guides you have
+  not edited. The code does not change.
+
 ## 2.1.1 — 01/01/2027
 
 - **New: `-h` shows the help** of every command, like `--help`.

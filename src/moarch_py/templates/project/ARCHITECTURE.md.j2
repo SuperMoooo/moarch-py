@@ -1,34 +1,35 @@
 # Architecture
 
-This project is a **modular monolith**: one FastAPI app, one deploy and one
-database, split inside into **modules**, one per business area (orders,
-billing, users). Each module lives in `app/modules/<name>/`
-and keeps its own tables, rules and endpoints.
+## In short
 
-## Modules and their walls
+Think of a restaurant. The waiter takes your order, the chef decides how to make
+it, and the storekeeper fetches the ingredients. Each does one job, so you can
+change the menu without retraining the waiter. The code works the same way:
 
+| File | In the restaurant | Its job |
+| --- | --- | --- |
+| `router.py` | The waiter | Takes the request, brings back the answer |
+| `service.py` | The chef | Knows the rules |
+| `repository.py` | The storekeeper | Reads and writes the database |
+
+**Example:** someone creates an order.
+
+```text
+request → router → service → repository → database
+          "a new   "is it    "save it"
+           order"   allowed?"
 ```
-            api/v1/router.py  (mounts every module's router)
-                 │                    │
-                 ▼                    ▼
-   modules/orders/            modules/billing/
-     router · service ···········▶ public.py ── the only door in
-     repository · models           router · service
-                                   repository · models     (private)
-```
 
-A module may use another one only through that module's `public.py`, which
-hands out schemas and functions, never its SQLAlchemy models. So `billing`
-can rename a column, split a table or rewrite a query, and `orders` never
-notices as long as `public.py` keeps its promises. `uv run lint-imports`
-(import-linter, configured in `pyproject.toml`) fails CI when a module
-reaches past that door.
+The app is also split into **modules**, one per part of the business: orders,
+billing, users. They are like shops in a mall: each has its own back room, and
+the others use only its front door, a file called `public.py`.
 
-A module is a business area, not a single table: models that always change
-together (an order and its lines) belong in the same module, and may import
-each other freely.
+## Technical
 
-## Inside a module
+A **modular monolith**: one FastAPI app, one deploy, one database. Each module
+in `app/modules/<name>/` keeps its own tables, rules and endpoints.
+
+### Inside a module
 
 ```
 modules/orders/
@@ -41,124 +42,73 @@ modules/orders/
 └── refunds/         one more capability, with the same five files
 ```
 
-Each folder is a **capability**: one thing the module does. A change to refunds
-stays in `refunds/`, and removing refunds means deleting one folder and its
-lines in `router.py`. Tables and queries stay at the top, because capabilities
-share them. `tests/modules/orders/` has the same folders.
+A **capability** is one thing the module does, in its own folder. To remove
+refunds, delete the folder and its lines in `router.py`. The tests have the same
+folders.
 
-**A capability or a new module?** Make it a capability when it makes no sense
-without the module: refunds need orders. Make it a module when it has its own
-data and other modules use it: payments.
+| New code | Make it |
+| --- | --- |
+| Makes no sense without the module (refunds need orders) | a capability |
+| Has its own data, and other modules use it (payments) | a module |
+| A table that changes together with another (an order and its lines) | a model in the same module |
 
-Capabilities are private to their module: other modules still import only
-`public.py`. Two capabilities may import each other, but never in a circle;
-what both need moves to the top of the module.
+`router.py` mounts capabilities before `crud`: FastAPI takes the first route that
+matches, and `/orders/{order_id}` would answer for `/orders/refunds`.
 
-`router.py` mounts capabilities before `crud`, because FastAPI takes the first
-route that matches and `/orders/{order_id}` would answer for `/orders/refunds`.
+A module from before moarch-py 2.0.0 has every file at its top. It keeps working,
+and `create capability` adds folders beside those files.
 
-A module made before moarch-py 2.0.0 has every file at its top. It works as it
-is, and `moarch-py create capability` adds folders beside those files.
+### Rules
 
-## The layers
-
-```
-HTTP request
-   │
-   ▼
-router.py        parses the request into a schema, calls the service, returns a schema
-   │                 knows HTTP; knows nothing about SQL
-   ▼
-service.py       the business rules; decides when the work is complete and commits
-   │                 raises AppError (NotFoundError, ConflictError…), never HTTPException
-   ▼
-repository.py    the database calls for one table; flushes, never commits
-   │                 the only layer that writes select() / insert / update
-   ▼
-AsyncSession     one per request (db/session.py), closed when the request ends
-```
-
-`schemas.py` holds the Pydantic models at the edge (`<Name>Create`,
-`<Name>Update`, `<Name>Read`); `models.py` holds the SQLAlchemy table. A
-router never returns a model object; it returns a `Read` schema built from it.
-
-`dependencies.py` wires the chain for FastAPI: the session goes into the
-repository, the repository into the service, the service into the router.
-
-## Mock responses
-
-With `MOCK_RESPONSES=true`, `dependencies.py` hands the router the module's
-`<Name>MockService` (`mocks.py`) instead of the real service. It is a
-subclass, so the router cannot tell the difference: same URLs, same
-schemas, same 404s, but the data comes from fixed samples and nothing is
-stored. Every response carries `X-Mock-Response: true`. A client app can
-then be built and tested before any real data exists, or with no database
-running. With sign-in in the project, every caller then counts as a sample user
-with ID 0. `Settings` refuses the flag when `ENVIRONMENT=production`.
-
-## Rules
-
-1. **Imports only go down**: router → service → repository. A repository never
+1. **Modules meet only at `public.py`**, which gives out schemas and functions,
+   never models. `uv run lint-imports` fails in CI when one reaches further. A
+   foreign key across modules is a string, `ForeignKey("orders.id")`.
+2. **Imports only go down**: router → service → repository. A repository never
    imports a service; a service never imports FastAPI.
-2. **Modules meet only at `public.py`.** Never import another module's
-   models, repository, service or schemas; add what you need to its
-   `public.py` instead. A foreign key across modules is a string,
-   `ForeignKey("orders.id")`, which needs no import.
-3. **Services commit; repositories flush.** A request that fails halfway
-   commits nothing.
-4. **Errors are `AppError`s** from `core/errors.py`. The handler there turns each
-   into `{"error": {"code", "message"}}` with the right status.
-5. **Configuration comes from `Settings`** (`core/config.py`), read from the
-   environment; never `os.environ` in module code, never a secret in code.
+3. **Services commit; repositories flush.** A request that fails halfway saves
+   nothing.
+4. **Errors are `AppError`s** (`core/errors.py`), such as `NotFoundError`, never
+   `HTTPException`. Each becomes `{"error": {"code", "message"}}` with the right
+   status.
+5. **Routers return schemas**, never a model.
+6. **Settings come from `Settings`** (`core/config.py`), never `os.environ`.
+   Never a secret in code.
+7. **Capabilities may import each other**, but never in a circle. What both need
+   moves to the top of the module.
 {% if options.migrations %}
-6. **Every schema change is a migration**: change `models.py`, then
-   `uv run alembic revision --autogenerate -m "..."`, read the file it wrote,
-   and commit both.
+8. **Every table change is a migration.** Change `models.py`, run
+   `uv run alembic revision --autogenerate -m "..."`, read the file it wrote, and
+   commit both.
 {% endif %}
 
-## A request, step by step
+### A request, step by step
 
 `POST /api/v1/orders` with `{"name": "First"}`:
 
-1. `main.py` mounted `api/v1/router.py` at `/api/v1`; it includes the orders router.
-2. FastAPI validates the body into `OrderCreate` (a 422 if it does not fit).
-3. It calls `get_order_service` (`dependencies.py`), which asks for a session
-   (`db/session.py`) and builds `OrderRepository` → `OrderService`.
-4. `OrderService.create` builds an `Order`, calls `repository.add` (INSERT,
-   flush, refresh) and commits.
-5. The router returns `OrderRead.model_validate(order)`; FastAPI serialises it
-   with status 201.
-6. The request ends; the session closes.
+1. `api/v1/router.py` sends it to the orders router.
+2. FastAPI checks the body against `OrderCreate` (422 if it does not fit).
+3. `dependencies.py` opens a database session and builds `OrderRepository`, then
+   `OrderService`.
+4. `OrderService.create` builds an `Order`, the repository adds it, the service
+   commits.
+5. The router returns an `OrderRead` with status 201, and the session closes.
 
-## Adding a module
+### Adding to the project
 
-```bash
-moarch-py create module invoices
-```
+Keep the `# moarch:` lines in the code: these commands write at them.
 
-writes the module with its `crud/` capability and their tests, registers the router in `api/v1/router.py`
-and the model in `db/models.py` (at the `# moarch:` anchors — keep them).
-{% if options.migrations %}
-Then fill in the model's columns and create its migration.
-{% endif %}
+| Command | Writes |
+| --- | --- |
+| `moarch-py create module invoices` | The module, `crud/` and tests, registered in `api/v1/router.py` and `db/models.py`.{% if options.migrations %} Fill in the columns, then create the migration{% endif %} |
+| `moarch-py create capability orders refunds` | `refunds/` with one example endpoint at `/api/v1/orders/refunds` and its test. No table |
+| `moarch-py create model orders order_lines` | `OrderLine`, its schemas, repository and test. No endpoints: the module's services decide how it is used |
 
-## Adding a capability to a module
+### Mock responses
 
-```bash
-moarch-py create capability orders refunds
-```
+With `MOCK_RESPONSES=true`, every module answers from the sample data in its
+`mocks.py`: same URLs, schemas and 404s, nothing stored, no database needed. An
+app can be built before any real data exists.
 
-writes `refunds/` with one example endpoint at `/api/v1/orders/refunds` and its
-test, and mounts it in the module's `router.py`. It makes no table: use
-`create model` when it needs one.
-
-## Adding a model to a module
-
-```bash
-moarch-py create model orders order_lines
-```
-
-adds `OrderLine`, its schemas and `OrderLineRepository` to the orders module's
-own `models.py`, `repository.py` and `crud/schemas.py` (at their `# moarch:`
-anchors), registers it in `db/models.py` and writes a repository test. It gets
-no router or service of its own: the module's services decide how it is used.
+- Every response carries `X-Mock-Response: true`.
+- With sign-in, every caller counts as a sample user with ID 0.
+- It is refused when `ENVIRONMENT=production`.

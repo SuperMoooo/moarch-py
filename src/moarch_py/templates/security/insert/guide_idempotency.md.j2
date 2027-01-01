@@ -1,12 +1,21 @@
-## Idempotency keys
+### Idempotency keys
 
-A client that may retry a write (a payment, an order) sends a unique
-`Idempotency-Key` header, the same on every retry of that one operation. The
-first request runs; a retry gets the stored answer with
-`Idempotent-Replayed: true`. A retry while the first still runs gets 409, the
-same key with a different body 422. 5xx answers are not kept, so the client
-can retry those for real. Keys are per caller: the signed-in user, so a retry
-after a token refresh still counts, or the `Authorization` header without one.
-They last 24 hours in the `idempotency_keys` table, and the next keyed write
-deletes older ones. `/auth/` endpoints ignore the header, because their answers
-carry tokens.
+Ana taps "Pay" and the connection drops. Was she charged? The app can send the
+payment again with the same key, and it runs only once.
+
+The client sends a unique `Idempotency-Key` header, the same on every retry of
+that one operation:
+
+| The API gets | It answers |
+| --- | --- |
+| A new key | Runs the request and keeps the answer |
+| The same key again | The kept answer, with `Idempotent-Replayed: true` |
+| The same key while the first still runs | 409 |
+| The same key with another body | 422 |
+| A key whose first answer was a 5xx | Runs it again; 5xx answers are not kept |
+
+- A key belongs to the signed-in user, so a retry after a token refresh still
+  counts. Without a user, it belongs to the `Authorization` header.
+- Keys last 24 hours in `idempotency_keys`; the next keyed write deletes older
+  ones.
+- `/auth/` endpoints ignore the header, because their answers carry tokens.

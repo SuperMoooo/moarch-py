@@ -1,7 +1,7 @@
-## Audit log
+### Audit log
 
-`modules/audit/` keeps an append-only record of who did what. In a service,
-inside the unit of work it describes:
+A record of who did what, which nobody can edit: "Rui approved transfer 42".
+Write it in the service, before the commit:
 
 ```python
 from app.modules.audit.public import record_audit_event
@@ -17,6 +17,7 @@ await record_audit_event(
 await self.session.commit()
 ```
 
-It never commits on its own, so the entry is kept with the change or rolled
-back with it. The repository refuses to change or delete entries. With auth,
-every sign-in, failure, lock and token reuse is recorded as `auth.<event>`.
+- It does not commit, so the entry is saved with the change or not at all.
+- The repository (`modules/audit/`) refuses to change or delete entries.
+- With auth, every sign-in, failure, lock and token reuse is recorded as
+  `auth.<event>`.

@@ -1,7 +1,20 @@
 # Services
 
-The outside services this project talks to. Each is reached through a small
-class on `app.state`, which the tests replace, so `uv run pytest` needs none
-of them running.
+## In short
+
+Some jobs are better left to others: sending emails, keeping files, taking
+payments. This guide lists the outside services this project uses, what each is
+for and how to turn it on.
+
+**Example:** to send Ana a welcome email, your code asks for the email service
+and hands it the message. On your computer it goes to a pretend inbox, so you
+can try it without emailing anyone.
+
+Each part below starts with what it is for, then how to use it, then what to set.
+
+## Technical
+
+Each service is a small class on `app.state`. Tests replace them, so
+`uv run pytest` needs none of them running.
 
 <!-- moarch:services-guide -->

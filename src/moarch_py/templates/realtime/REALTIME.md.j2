@@ -1,7 +1,24 @@
 # Realtime
 
-Messages pushed to connected clients. Anything can send one, on any instance
-of the API or in the worker, through the broadcaster (Redis pub/sub):
+## In short
+
+Normally the app has to ask "anything new?". Here the server tells it, the way a
+message pops up in a chat.
+
+**Example:** the shop ships Ana's order.
+
+```text
+shop marks the order as shipped  →  server sends "order.shipped"
+                                 →  Ana's open app shows it at once
+```
+
+Only apps that are open and connected hear it. To reach a closed app, use a push
+notification.
+
+## Technical
+
+Anything can send a message, from any instance of the API or the worker, through
+the broadcaster (Redis pub/sub):
 
 ```python
 from app.realtime.broadcaster import EVERYONE, BroadcasterDep, user_topic
@@ -14,7 +31,7 @@ async def ship(order_id: int, broadcaster: BroadcasterDep) -> None:
     await broadcaster.publish(EVERYONE, "stock.changed", {"product_id": 3})
 ```
 
-Every client hears `EVERYONE`; a signed-in client also hears its own
-`user_topic(id)`. Each message reaches clients as `{"event", "data"}`.
+- `EVERYONE` reaches every client; `user_topic(id)` only that signed-in user.
+- Clients receive `{"event", "data"}`.
 
 <!-- moarch:realtime-guide -->

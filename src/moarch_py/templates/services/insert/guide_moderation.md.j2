@@ -1,13 +1,19 @@
-## Report & block
+### Report & block
 
-`modules/moderation/`, which both app stores require for user-generated
-content. The Flutter moarch's ModerationService calls it:
-`POST /moderation/reports` `{type, targetId, reason, details}`,
-`POST /moderation/blocks` `{userId}`, `DELETE /moderation/blocks/{userId}`,
-`GET /moderation/blocks`. All need a signed-in user.
+Lets users report bad content and block each other. Both app stores require it
+when users publish things (`modules/moderation/`).
 
-Reports land in `moderation_reports` with status `open`; review them from
-your admin tool or the database, promptly (the stores expect it). A module
-that shows what users publish must filter with `blocked_user_ids` and
-`is_blocked_between` from `modules/moderation/public.py`: the app only hides
-what it is sent.
+| Endpoint (signed in) | Body |
+| --- | --- |
+| `POST /moderation/reports` | `{type, targetId, reason, details}` |
+| `POST /moderation/blocks` | `{userId}` |
+| `GET /moderation/blocks` | |
+| `DELETE /moderation/blocks/{userId}` | |
+
+**Left for you:**
+
+- **Review the reports promptly**, as the stores expect. They wait in
+  `moderation_reports` with status `open`.
+- **Hide blocked users' content.** Filter with `blocked_user_ids` and
+  `is_blocked_between` from `modules/moderation/public.py`. The app only hides
+  what it is sent.

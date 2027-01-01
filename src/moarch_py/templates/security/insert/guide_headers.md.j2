@@ -1,6 +1,11 @@
-## Security headers and CORS
+### Security headers and CORS
 
-Every response gets `X-Content-Type-Options: nosniff`, `X-Frame-Options:
-DENY`, `Referrer-Policy: no-referrer`, a `Content-Security-Policy` that loads
-nothing (except on `/docs`), and in production `Strict-Transport-Security`.
+Instructions to the browser that block common tricks, such as showing your pages
+inside somebody else's site. Every response gets:
+
+- `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and
+  `Referrer-Policy: no-referrer`
+- a `Content-Security-Policy` that loads nothing (except on `/docs`)
+- in production, `Strict-Transport-Security`
+
 The app refuses to start in production with `*` in `CORS_ORIGINS`.

@@ -1,9 +1,32 @@
 # Auth
 
-Users, sign-in and access tokens live in one module, `modules/users/`. Other
-modules use only what its `public.py` exports.
+## In short
 
-## Protect an endpoint
+A user signs in once, and the app remembers them. Signing in gives the app a
+pass (an **access token**), like a wristband at an event: the app shows it with
+every request, and the API knows who is asking without seeing the password
+again. The pass runs out after 15 minutes, so a stolen one is soon useless.
+
+**Example:** Ana opens her orders.
+
+```text
+Ana types her email and password
+  → the API checks them and gives the app a pass
+Ana taps "Orders"
+  → the app sends the request with the pass
+  → the API reads "this is Ana" and returns only her orders
+Ana signs out
+  → the app forgets the pass, and this phone stops getting her notifications
+```
+
+To let only signed-in users reach an endpoint, add `user: CurrentUser` to it.
+
+## Technical
+
+Everything is in one module, `modules/users/`. Other modules import only from
+its `public.py`.
+
+### Protect an endpoint
 
 ```python
 from app.modules.users.public import CurrentUser
@@ -14,14 +37,13 @@ async def list_my_orders(user: CurrentUser, service: OrderServiceDep) -> OrderPa
     return await service.list_for(user.id)
 ```
 
-`CurrentUser` answers 401 without a valid `Authorization: Bearer <access
-token>`, and hands the endpoint a `SignedInUser` (id, email, email_verified),
-never the model. Keep `user.id` in your own tables; do not add a foreign key
-into `users` from another module.
+- Without a valid `Authorization: Bearer <access token>` it answers 401.
+- `user` is a `SignedInUser` (id, email, email_verified), never the model.
+- Keep `user.id` in your tables, with no foreign key into `users`.
 
-## The endpoints
+### Endpoints
 
-They match the Flutter moarch's REST auth client, under `/api/v1/auth`:
+Under `/api/v1/auth`, as the Flutter moarch's REST auth calls them:
 
 | Endpoint | Body | Answers |
 | --- | --- | --- |
@@ -35,42 +57,37 @@ They match the Flutter moarch's REST auth client, under `/api/v1/auth`:
 | `POST /password/change` | `{current_password, new_password}` | 204, the other devices are signed out; 400 `wrong_password`, 409 `no_password` |
 | `POST /device-token` | `{token}` | 204, the device gets pushes until it signs out |
 
-`has_password` is false for someone who only ever used Google or Apple. A
-password reset gives them one.
+`has_password` is false for someone who only used Google or Apple; a password
+reset gives them one.
 
-## Sessions
+### Settings
 
-Every sign-in is a session, and its access token carries the session's ID. What
-a sign-in leaves behind (refresh tokens, the device's push token, its restore
-key) is kept under that ID and goes when the session ends. A new kind joins by
-implementing `SessionBound` (`modules/users/parts.py`) and being added in
-`build_auth_parts`. Access tokens themselves are not revoked: they run out
-within `ACCESS_TOKEN_MINUTES`. The one exception is an account nobody verified,
-when the owner of its address turns up (a Google or Apple sign-in, a password
-reset): `AuthParts.shut_out_everyone` raises the user's `token_version`, which
-every access token carries, so the earlier ones stop at once. Another way to
-sign in joins by implementing `CredentialStore`.
+| In `.env` | Default | What it does |
+| --- | --- | --- |
+| `JWT_SECRET` | a placeholder | Signs the access tokens (HS256). **Set your own**, 32 characters or more: outside `local` and `test` the app does not start without it, and an unset `ENVIRONMENT` is production |
+| `ACCESS_TOKEN_MINUTES` | 15 | How long an access token works |
+| `PASSWORD_MIN_LENGTH`, `PASSWORD_MAX_LENGTH` | 8, 128 | Password length |
+| `PASSWORD_REQUIRE_UPPERCASE`, `_LOWERCASE`, `_NUMBER`, `_SYMBOL` | false | Forced character mix. Off as NIST SP 800-63B advises: length makes a password strong, forced mixes give `Passw0rd!` |
 
-## Access tokens
+Make a secret with `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
+Passwords are hashed with argon2id.
 
-HS256 JWTs signed with `JWT_SECRET`, valid `ACCESS_TOKEN_MINUTES` (15). The
-app refuses to start outside `local` and `test` (an unset `ENVIRONMENT` is
-production) while the secret is the placeholder or shorter than 32 characters. Generate one with
-`python -c "import secrets; print(secrets.token_urlsafe(48))"`.
+### Sessions
 
-## The password policy
+Each sign-in is a session, and its ID is in the access token. Refresh tokens,
+the push token and the restore key belong to the session and end with it.
 
-`PASSWORD_MIN_LENGTH` (8), `PASSWORD_MAX_LENGTH` (128), and
-`PASSWORD_REQUIRE_UPPERCASE` / `_LOWERCASE` / `_NUMBER` / `_SYMBOL` (all
-false). The defaults follow NIST SP 800-63B: length is what makes a password
-strong; required character mixes push people to `Passw0rd!`. Passwords are
-hashed with argon2id (pwdlib).
+**An access token is not cancelled at sign-out**: it works until it runs out.
+One exception: when the real owner of an unverified account's address turns up
+(Google, Apple or a password reset), `AuthParts.shut_out_everyone` raises the
+user's `token_version` and every earlier token stops at once.
 
-## Where to change it
+### Where to change it
 
-`modules/users/parts.py` lists the optional parts (refresh tokens, lockout,
-email verification). `dependencies.build_auth_parts` sets the ones this
-project has; `moarch-py create auth` and `moarch-py create security lockout`
-add theirs there.
+| To | Change |
+| --- | --- |
+| Turn an optional part on or off (refresh, lockout, email) | `build_auth_parts` in `dependencies.py` |
+| End something more with a session | Implement `SessionBound` (`parts.py`), add it in `build_auth_parts` |
+| Add another way to sign in | Implement `CredentialStore` (`parts.py`), add it in `build_auth_parts` |
 
 <!-- moarch:auth-guide -->

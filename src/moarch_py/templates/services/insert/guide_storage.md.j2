@@ -1,8 +1,16 @@
-## File storage
+### File storage
 
-`services/storage.py`. `storage: FileStorageDep`, then
-`await storage.save("avatars/7.png", data)`, `read`, `delete`.
-`STORAGE_BACKEND=local` writes under `STORAGE_LOCAL_PATH` (`uploads/`, git
-ignored); `s3` uses `S3_BUCKET` with `S3_ENDPOINT_URL` for anything that is
-not AWS. `docker compose up` runs MinIO (console http://localhost:9001,
-minioadmin / minioadmin): create the bucket there once.
+Keeps files such as photos and PDFs (`services/storage.py`). With
+`storage: FileStorageDep`:
+
+```python
+await storage.save("avatars/7.png", data)  # also read and delete
+```
+
+| `STORAGE_BACKEND` | Where files go | Set |
+| --- | --- | --- |
+| `local` | A folder, ignored by git | `STORAGE_LOCAL_PATH` (`uploads/`) |
+| `s3` | An S3-compatible bucket | `S3_BUCKET`, and `S3_ENDPOINT_URL` when it is not AWS |
+
+`docker compose up` runs MinIO, a local S3: create the bucket once at
+http://localhost:9001 (minioadmin / minioadmin).

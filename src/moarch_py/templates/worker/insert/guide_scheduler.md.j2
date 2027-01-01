@@ -1,12 +1,13 @@
-## Scheduled tasks
+### Scheduled tasks
 
-A task with a schedule label runs at fixed times (cron, UTC):
+A task that runs at set times, like an alarm clock. This one runs every day at
+03:00 UTC:
 
 ```python
 @broker.task(schedule=[{"cron": "0 3 * * *"}])
 async def purge_old_rows() -> None: ...
 ```
 
-The `scheduler` process (`uv run taskiq scheduler app.worker.scheduler:scheduler
-app.worker.tasks`) sends it to the broker at those times; the worker runs it.
-Run exactly one scheduler.
+The scheduler sends it to the broker at those times, and the worker runs it:
+`uv run taskiq scheduler app.worker.scheduler:scheduler app.worker.tasks`.
+**Run exactly one scheduler**, or tasks run more than once.

@@ -135,6 +135,10 @@ is not flagged.
 - `${{ }}` (GitHub Actions) and Mako's `${}` go inside `{% raw %}`.
 - A literal `{` next to a Jinja expression (an f-string, a path parameter) is
   written `{% raw %}{{% endraw %}`.
+- A README or a guide in `docs/` opens with `## In short`: under 200 words, one
+  everyday example, no term left unexplained. `## Technical` follows, in tables
+  and steps; an option's `guide_*.md.j2` is a `###` part of it that starts with
+  what the option is for.
 - Generated code follows the rules it teaches (`templates/ai/AGENTS.md.j2`):
   names in the product's words, one job per function, comments near zero (one
   line, only for an outside bug's workaround, a platform or library quirk, a

@@ -1,9 +1,11 @@
-## Error reporting
+### Error reporting
 
-`core/sentry.py`: with `SENTRY_DSN` set, every unhandled exception is sent
-to Sentry with its request, tagged with `ENVIRONMENT` and with the request's
-`request_id`, so a Sentry issue leads to the request's log lines.
-`SENTRY_TRACES_SAMPLE_RATE` (0.1) of requests are traced too. Request bodies,
-local variables and SQL parameters stay out (`data_collection`): they hold
-passwords, emailed codes and addresses. What you write in an exception's
-message or a log line is sent, so keep personal data out of both.
+Sentry collects every unexpected error in one place. Set `SENTRY_DSN` to turn it
+on (`core/sentry.py`).
+
+- Each error carries `ENVIRONMENT` and the `request_id`, which leads to its log
+  lines.
+- `SENTRY_TRACES_SAMPLE_RATE` (0.1) of requests are traced too.
+- Request bodies, local variables and SQL parameters are **not** sent
+  (`data_collection`): they hold passwords, emailed codes and addresses.
+- **Exception messages and log lines are sent.** Keep personal data out of both.

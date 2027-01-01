@@ -1,28 +1,29 @@
-## Google and Apple sign-in
+### Google and Apple sign-in
 
-The app signs in natively and sends the provider's ID token:
-`POST /auth/google` `{id_token}`, `POST /auth/apple` `{identity_token,
-authorization_code, given_name, family_name}`. The token's signature is
-checked against the provider's published keys, and its audience against
-`GOOGLE_CLIENT_IDS` / `APPLE_CLIENT_IDS` (every iOS, Android and web client
-ID or bundle ID your apps use). With no IDs set, sign-in answers 401.
+The phone signs in with Google or Apple and gets a signed note saying who the
+user is (an **ID token**). The app sends it here, and the API checks it.
 
-Who the person is:
+| Endpoint | Body |
+| --- | --- |
+| `POST /auth/google` | `{id_token}` |
+| `POST /auth/apple` | `{identity_token, authorization_code, given_name, family_name}` |
 
-1. A linked identity (provider + the provider's ID for them) already exists:
-   that user. Apple sends the email only the first time; this still works.
-2. Otherwise, if the provider says the email is **verified** and an account
-   has it: the identity is linked to that account. If that account never
-   verified the address, someone else may have opened it to wait for its owner,
-   so its password, sessions, access tokens and other linked identities stop
-   working first. Its data stays.
-3. If the email is not verified and an account has it: 409. Linking would let
-   anyone who opens a provider account with your address sign in as you.
-4. Otherwise a new user, with no password.
+**Set** `GOOGLE_CLIENT_IDS` and `APPLE_CLIENT_IDS` to every client ID or bundle
+ID your apps use. While they are empty, sign-in answers 401.
 
-### Deleting an Apple account
+Which account opens, first match wins:
 
-Apple asks apps that offer Sign in with Apple to revoke Apple's tokens when an
-account is deleted. That needs your Apple private key and the
-`authorization_code` from sign-in: see Apple's "Revoke tokens" REST API. It is
-not generated, because it needs credentials only you have.
+1. **This Google or Apple account was used before:** that user.
+2. **Its email is verified and an account has it:** the two are linked. If that
+   account never verified the address, a stranger may have made it, so its
+   password, sessions, tokens and other linked identities stop working first.
+   Its data stays.
+3. **Its email is not verified and an account has it:** 409. Linking would let
+   anyone sign in as the owner of that address.
+4. **Otherwise:** a new user, with no password.
+
+#### Deleting an Apple account
+
+Apple asks you to revoke its tokens when the account is deleted. This is **not
+generated**, because it needs your Apple private key: use the
+`authorization_code` from sign-in with Apple's "Revoke tokens" REST API.

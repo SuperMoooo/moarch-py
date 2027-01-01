@@ -1,10 +1,11 @@
-## Tracing
+### Tracing
 
-`core/tracing.py`: every request and SQL query becomes an OpenTelemetry
-span, sent to `OTEL_EXPORTER_ENDPOINT` over OTLP/HTTP. Empty, tracing is off.
-With tracing on, JSON log lines also carry `trace_id` and `span_id`: from a
-slow request's log line, search that trace ID in your tracing tool.
+A trace shows where a request spent its time, step by step: this query took 5
+ms, that one 900. Set `OTEL_EXPORTER_ENDPOINT` (OTLP/HTTP) to turn it on
+(`core/tracing.py`).
 
-With a worker, a task's spans join the trace of the request that sent it
-(taskiq's OpenTelemetry middleware carries the trace through the broker), and
-the worker reports as `<app name> worker`.
+- Every request and SQL query becomes an OpenTelemetry span.
+- JSON log lines then carry `trace_id` and `span_id`: take the ID from a slow
+  request's line and search for it in your tracing tool.
+- With a worker, a task's spans join the trace of the request that sent it. The
+  worker reports as `<app name> worker`.

@@ -1,12 +1,37 @@
 # moarch-py
 
-A Python CLI that scaffolds **modular-monolith FastAPI projects** on uv,
-SQLAlchemy 2 (async), Alembic and Pydantic v2, with your conventions built in:
-modules with enforced boundaries, layers, tests, Docker, CI, Ruff, mypy and an
-AI agent guide.
+Creates the backend of an app for you: a FastAPI project that already runs, with
+a database, tests and the parts most apps need.
 
-It is the FastAPI sibling of [moarch for Flutter](https://pub.dev/packages/moarch)
-and uses the same commands: `init` makes the project, `create` adds to it.
+## In short
+
+An app on a phone needs a server behind it: somewhere to keep the data, check
+passwords and send emails. That base is much the same every time. moarch-py
+writes it for you, and you add what makes your app different.
+
+**Example:** you are making a shop.
+
+```bash
+uv tool install moarch-py
+moarch-py init shop-api                 # 1. answer a few questions
+cd shop-api
+moarch-py create module orders          # 2. add "orders"
+```
+
+```text
+your answers  →  a project that runs  →  add modules  →  write your rules
+(database,       (sign-in, tests,        (orders,        (what makes
+ sign-in…)        Docker, CI)             products…)      your shop yours)
+```
+
+- **A module** is one part of your business, such as orders or products. Each
+  has its own folder, so the project stays tidy as it grows.
+- **The code is yours.** It is normal Python, and updates never replace a file
+  you changed unless you force them.
+- **It fits the app.** The [Flutter moarch](https://pub.dev/packages/moarch)
+  makes the phone app, and the two work together as generated.
+
+The rest of this page is for developers.
 
 ## Install
 
@@ -15,322 +40,172 @@ uvx moarch-py init my-api          # run once without installing
 uv tool install moarch-py          # or install the `moarch-py` command
 ```
 
-`moarch-py --install-completion` adds Tab completion to your shell.
-
-It needs [uv](https://docs.astral.sh/uv/). Generated projects target
-Python 3.12+.
+You need [uv](https://docs.astral.sh/uv/). Generated projects use Python 3.12+,
+SQLAlchemy 2 (async), Alembic and Pydantic v2.
 
 ## Quick start
 
 ```bash
-moarch-py init shop-api            # wizard: database + what to generate
+moarch-py init shop-api             # asks for the database and the options
 cd shop-api
 docker compose up -d db
 uv run alembic upgrade head
 uv run fastapi dev app/main.py      # http://localhost:8000/docs
 
-moarch-py create module orders     # public.py, model, schemas, repository, service, router, mocks, tests
+moarch-py create module orders
 uv run alembic revision --autogenerate -m "create orders"
 uv run alembic upgrade head
 uv run python -m pytest
-uv run lint-imports                # modules talk only through public.py
 ```
 
 ## Commands
 
-```bash
-moarch-py init [name]               # interactive scaffold; no name = the current folder (after `uv init`)
-moarch-py init --all                # default structure, no prompts
-moarch-py init --db sqlite          # pick the database without the question (postgres | mysql | sqlite)
-moarch-py init --preset fintech     # start the checklists from a kind of app (see below)
-moarch-py init --broker rabbitmq    # pick the task broker without the question (none | rabbitmq | redis)
-moarch-py init --pagination cursor  # how module lists page, without the question (offset | cursor)
-moarch-py init --dry-run            # list every file it would write
-moarch-py init --no-install         # write the files, skip `uv add`
+`moarch-py <command> -h` lists every flag. `--dry-run` shows the files without
+writing them.
 
-moarch-py create module <name>      # a module: public.py, model, repository and crud/, registered at the # moarch: anchors
-moarch-py create module <name> -p path/to/project --dry-run
-moarch-py create module <name> --pagination cursor   # this module pages by cursor, whatever the project's default
-moarch-py create module <name> --public       # open endpoints; with sign-in they otherwise need a signed-in caller
-moarch-py create capability <module> <name>   # one more thing a module does (orders refunds): its own folder
-moarch-py create model <module> <name>   # another model inside a module: class, schemas, repository, test
+| Command | What it does |
+| --- | --- |
+| `init [name]` | Creates a project. No name: the current folder. `--all` takes the defaults; `--preset`, `--db`, `--broker` and `--pagination` answer a question in advance |
+| `create module <name>` | A business area, with its table, endpoints and tests. With sign-in, callers must be signed in unless you add `--public` |
+| `create capability <module> <name>` | One more thing a module does: `orders refunds` |
+| `create model <module> <name>` | Another table in a module |
+| `create auth` | Users and sign-in: `--google`, `--apple`, `--zero-tap`, `--no-refresh` |
+| `create security <name>...` | `rate-limit`, `audit-log`, `idempotency`, `headers`, `lockout`, `integrity` |
+| `create worker` | Background tasks: `--broker redis\|rabbitmq`, `--schedule` |
+| `create realtime <name>...` | `websockets`, `sse` |
+| `create service <name>...` | `email`, `cache`, `storage`, `push`, `moderation`, `purchases`, `remote-config` |
+| `create observability <name>...` | `tracing`, `sentry`, `metrics`, `all` |
+| `update [name\|group]` | Refreshes generated files you have not edited. `--list` shows them, `--diff` what would change |
+| `doctor [--fix]` | Finds problems in the project, and repairs the simple ones |
+| `release bump <major\|minor\|patch>` | Raises the version; `--changelog` adds an entry. Never commits or tags |
 
-moarch-py create auth [--no-refresh] [--google] [--apple] [--zero-tap]   # users, sign-in, tokens
-moarch-py create security <rate-limit|audit-log|idempotency|headers|lockout|integrity>...
-moarch-py create worker [--broker redis|rabbitmq] [--schedule]   # taskiq worker, scheduler
-moarch-py create realtime <websockets|sse>...
-moarch-py create service <email|cache|storage|push|moderation|purchases|remote-config>...
-moarch-py create observability <tracing|sentry|metrics|all>...
-moarch-py create service --list     # every name a create command takes (also security, realtime, observability)
-```
+Adding an option later gives the same result as ticking it at `init`.
+`moarch-py --install-completion` adds Tab completion.
 
-Every `create <option>` takes `-p <project>`, `--dry-run` and `--no-install`,
-and adds exactly what ticking the option at `init` would have.
+> **`create module` checks that the caller is signed in, not that the row is
+> theirs.** Any signed-in user can change any row until you filter by `user.id`.
 
-### Keeping a project current
+## Start from a kind of app
 
-```bash
-moarch-py update                    # refresh every generated file you have not edited
-moarch-py update ai                 # one group (update --list shows them all)
-moarch-py update readme --diff      # one file: show what a refresh would change
-moarch-py update --dry-run          # report only; write nothing
-moarch-py update --force            # also overwrite files you edited (your edits are lost)
+`init` first asks what you are building. A preset ticks the usual options and
+locks the ones that kind of app cannot do without; the rest stays yours to
+change.
 
-moarch-py doctor                    # check the manifest, files, anchors, .env, packages, uv.lock, module boundaries
-moarch-py doctor --fix              # repair what needs no decision, then check again
+| `--preset` | For | Required | Also ticked | Broker |
+| --- | --- | --- | --- | --- |
+| `fintech` | Banking, payments | auth, refresh tokens, lockout, rate limiting, audit log, idempotency, security headers, device integrity | Google, Apple, email, scheduler, tracing, Sentry, metrics | RabbitMQ |
+| `ecommerce` | Shops, marketplaces | auth, idempotency, email | refresh, Google, Apple, rate limiting, headers, cache, storage, push, tracing, Sentry, metrics | Redis |
+| `social` | Communities | auth, storage, WebSockets, report & block | refresh, Google, Apple, email, push, cache, rate limiting | Redis |
+| `health` | Health, fitness | auth, refresh tokens, audit log, security headers, lockout | email, push, scheduler, tracing, Sentry, metrics | Redis |
+| `field` | Field work, delivery | auth, storage | refresh, push, server-sent events | Redis |
+| `content` | News, media | auth, cache | refresh, Google, Apple, email, storage, push, server-sent events, purchases | none |
+| `mvp` | A first version | auth | refresh, Google, Apple, email | none |
 
-moarch-py release bump <major|minor|patch> [--changelog]   # raise the version with uv
-```
+Every preset also ticks zero-tap sign-in, remote config, migrations, Docker, CI,
+pre-commit and the AI agent guide. `--preset` cannot be combined with `--all`.
 
-`update` compares each generated file with what moarch-py last wrote (the
-hashes in `.moarch-py.yaml`) and with what the current templates render:
+## The options
 
-- **untouched**, template changed: refreshed;
-- **edited**, template changed: *needs review*, listed and never overwritten
-  without `--force`; `update` exits 1 while one is left, so CI can notice;
-- **new** in this moarch-py version: listed; `moarch-py update <slug>` adds it;
-- no longer generated: listed for you to delete.
+Each one writes its own guide in the project's `docs/`, and its tests need no
+server. What instances of the API must share is kept in Redis, added for you.
 
-It never touches `pyproject.toml`, nor `api/v1/router.py`, `db/models.py` and
-the files inside a module, which `create` adds lines to
-([ADR 0009](docs/adr/0009-update-leaves-module-registrations-alone.md)). It
-needs the project's environment (`uv sync`), because it formats with the
-project's own ruff before comparing. Run `git diff` after an update, before
-committing.
+| Option | What you get | Left for you |
+| --- | --- | --- |
+| **Auth** | Register, sign in, sign out, account, password change; argon2id passwords, 15-minute access tokens, refresh tokens that work once | `JWT_SECRET` |
+| **Google, Apple** | Sign-in checked with the provider | Your client IDs; revoking Apple's tokens |
+| **Zero-tap sign-in** | The user's next Android phone opens signed in; Google Play requires it from April 2027 | Your domain and signing certificate |
+| **Security** | Rate limits, audit log, safe retries (`Idempotency-Key`), headers and CORS, account lockout, device integrity (Play Integrity) | Apple's App Attest |
+| **Background tasks** | A [taskiq](https://taskiq-python.github.io/) worker on Redis or RabbitMQ, and a scheduler | |
+| **Realtime** | WebSockets (`/ws`) and server-sent events (`/events`) | |
+| **Email** | HTML and text emails over SMTP; with auth, 6-digit codes to verify an address or reset a password | A mail server |
+| **Cache, storage** | Redis cache; files on disk or any S3-compatible bucket | A bucket |
+| **Push** | Notifications through Firebase | A Google service account |
+| **Report & block** | `/moderation`, which both stores require for user content | |
+| **Purchases** | Google Play receipts checked; a purchase unlocks one account only | The App Store check |
+| **Remote config** | Maintenance mode, minimum version and flags, changed with one command and no deploy | |
+| **Observability** | OpenTelemetry traces, Sentry, Prometheus `/metrics` | |
 
-`release bump` works in any uv project and never commits or tags.
-
-### What a command refuses
-
-A refused command says why, exits 1 and leaves the project as it was:
-
-- `--force` stops while a file it would replace has changes git does not have;
-  commit or stash them first. Outside a git repository there is no such check.
-- `create module` and `create model` reject a name that would generate broken
-  code (`classes`, `strings`), a model class the project already has, and a
-  module an option wrote (`users` from `create auth`), even with `--force`.
-- `create`, `update` and `doctor --fix` do not write to a project a newer
-  moarch-py last wrote.
-- `init` does not run in your home folder, and needs `--force` to replace
-  `pyproject.toml` settings of your own such as `[tool.ruff]`.
-- `--dry-run` exits 1 where the real run would stop on an existing file,
-  marked `!` in the list.
-
-Coming next, with the same syntax as the Flutter moarch:
-`create auth --github`, `create version v2` and `create tests`.
-
-`create feature` still works as a hidden alias of `create module` (its name in
-0.1.0, and the Flutter moarch's word).
-
-### Pagination
-
-A module's list endpoint pages one of two ways, chosen at `init`
-(`--pagination`, recorded in `.moarch-py.yaml`) and overridable per module
-with `create module <name> --pagination`:
-
-- **offset** (the default): `GET /orders?offset=40&limit=20` returns
-  `{items, total, offset, limit}`, for numbered pages.
-- **cursor**: `GET /orders?cursor=…&limit=20` returns `{items, next_cursor}`;
-  send `next_cursor` back for the next page, and stop when it is `null`. Rows
-  added between requests are never skipped or repeated, which suits infinite
-  scroll. The cursor is opaque (`core/pagination.py`), and a forged one gets
-  `400 invalid_cursor`.
-
-Every project's `BaseRepository` has both reads: `list_page` (offset) and
-`list_after` (cursor).
+Every project, with or without options, has `/health` checks, a request ID on
+every response and log line, and **mock mode**: with `MOCK_RESPONSES=true` it
+answers from sample data, so an app can be built before any real data exists.
+Production refuses it.
 
 ## What it generates
 
 ```text
 shop-api/
-├── pyproject.toml · uv.lock · .python-version (3.12) · .env.example · .moarch-py.yaml
-├── Dockerfile · .dockerignore · docker-compose.yml      multi-stage uv build, non-root, healthcheck
-├── alembic.ini · migrations/                            async env, ruff-formatted revisions
-├── .github/workflows/ci.yml                             ruff, mypy, import-linter, pytest, migrations on a real DB, image build
-├── .github/workflows/audit.yml                          known vulnerabilities in uv.lock, weekly and when it changes
-├── .github/dependabot.yml                               monthly updates of packages, actions and the Docker image
-├── .pre-commit-config.yaml                              ruff and import-linter through uv
-├── .vscode/                                             Ruff as formatter + linter on save
-├── AGENTS.md · CLAUDE.md · .agents/skills/ · .claude/   the AI agent guide
-├── docs/ARCHITECTURE.md
+├── pyproject.toml, uv.lock, .env.example
+├── Dockerfile, docker-compose.yml
+├── migrations/                 database changes, one file each
+├── .github/workflows/          checks on every push, weekly vulnerability audit
+├── AGENTS.md, .agents/skills/  rules and step-by-step guides for AI agents
+├── docs/                       one guide per part; start with ARCHITECTURE.md
 ├── app/
-│   ├── main.py            create_app(): settings, engine, CORS, error handlers, routers
-│   ├── core/              config (pydantic-settings), logging, errors (AppError → JSON)
-│   ├── db/                Base + naming convention, session, BaseRepository[Model], models registry
-│   ├── api/health.py      /health and /health/ready
-│   ├── api/v1/router.py   every module router, under /api/v1
-│   └── modules/<name>/    public · models · repository · router, and a folder per capability
-│       └── crud/          router · schemas · service · dependencies · mocks
-└── tests/                 a fresh in-memory database per test; no server needed
+│   ├── main.py                 puts the app together
+│   ├── core/                   settings, logging, errors
+│   ├── db/                     database session and the shared repository
+│   ├── api/v1/router.py        every module's endpoints, under /api/v1
+│   └── modules/orders/
+│       ├── public.py           the only file other modules may import
+│       ├── models.py, repository.py, router.py
+│       └── crud/               a capability: router, schemas, service, mocks
+└── tests/                      run on an in-memory database
 ```
 
-Each option in the wizard can be switched off: migrations, Docker, CI,
-pre-commit, and the AI guide.
+**A request goes** `router → service → repository → database`. The router speaks
+HTTP, the service holds the rules and commits, the repository is the only code
+that queries.
 
-## Start from a kind of app
+**Modules stay apart.** `uv run lint-imports`, also in CI, fails when one reaches
+into another past its `public.py`.
 
-The first question `init` asks is what you are building. **Let me decide**
-opens the checklists with the usual defaults. A preset pre-ticks them for that
-kind of app and locks the options it cannot do without, shown as
-`(required by …)`; everything else stays yours to toggle. Nothing records the
-preset: a project only has options.
+**Lists come in pages**, chosen with `--pagination` for the project or for one
+module:
 
-| Preset | `--preset` | Required | Also ticked | Broker |
-| --- | --- | --- | --- | --- |
-| FinTech / banking | `fintech` | auth, refresh tokens, lockout, rate limiting, audit log, idempotency, security headers, device integrity | Google, Apple, email, scheduler, tracing, Sentry, metrics | RabbitMQ |
-| E-commerce / marketplace | `ecommerce` | auth, idempotency, email | refresh, Google, Apple, rate limiting, headers, cache, storage, push, tracing, Sentry, metrics | Redis |
-| Social / community | `social` | auth, storage, WebSockets, report & block | refresh, Google, Apple, email, push, cache, rate limiting | Redis |
-| Health / fitness | `health` | auth, refresh tokens, audit log, security headers, lockout | email, push, scheduler, tracing, Sentry, metrics | Redis |
-| Field service / delivery | `field` | auth, storage | refresh, push, server-sent events | Redis |
-| News / media / content | `content` | auth, cache | refresh, Google, Apple, email, storage, push, server-sent events, purchases | none |
-| MVP | `mvp` | auth | refresh, Google, Apple, email | none |
+| | `offset` (default) | `cursor` |
+| --- | --- | --- |
+| Good for | Numbered pages | Infinite scroll: new rows are never skipped or repeated |
+| Request | `GET /orders?offset=40&limit=20` | `GET /orders?cursor=…&limit=20` |
+| Answer | `{items, total, offset, limit}` | `{items, next_cursor}`; `null` is the last page |
 
-Every preset also ticks zero-tap sign-in and remote config.
+Packages are installed at their newest compatible versions and locked in
+`uv.lock`. Ruff, mypy and the tests pass on day one.
 
-Every preset keeps migrations, Docker, CI, pre-commit and the agent guide.
-`--preset <slug>` skips the question (and, without a terminal, every other
-one too). `--all` cannot be combined with it.
+## Updating a project
 
-## The options
+```bash
+moarch-py update --dry-run    # what would change
+moarch-py update              # refresh, then read `git diff` before committing
+```
 
-After *What to generate*, the wizard asks four more checklists. Ticking one
-that needs another ticks that too, shown as `(needed by …)`. Anything that
-must be shared by every instance of the API (rate limits, realtime fan-out)
-keeps its state in one shared Redis, added on its own, never in memory. Each
-part writes its guide in `docs/` and its rules into the project's `AGENTS.md`,
-and its tests use fakes (fakeredis, an in-memory broker, an email outbox), so
-`uv run pytest` still needs no server.
-
-**Auth** (`docs/AUTH.md`): a `users` module whose endpoints match the Flutter
-moarch's REST auth client (`/auth/register`, `/login`, `/logout`,
-`/logout/all`, `/me` to read, rename and delete, `/password/change`,
-`/device-token`). Every sign-in is a session: signing out ends its refresh
-tokens, push token and restore key together. argon2id passwords, a password policy in the
-settings (NIST SP 800-63B defaults: length, no forced character mix), and 15
-minute HS256 access tokens. Protect any endpoint with `user: CurrentUser`
-from `users/public.py`.
-- *Refresh tokens:* single-use, rotated on every `/auth/refresh`; a reused
-  token revokes its whole session.
-- *Google and Apple sign-in:* the app's ID token is checked against the
-  provider's keys and your client IDs; a verified email links to an existing
-  account, an unverified one never does.
-- *Zero-tap sign-in:* the user's next Android phone opens signed in, which
-  Google Play requires from April 2027. Restore keys are checked with
-  [webauthn](https://pypi.org/project/webauthn/); set your domain and signing
-  certificate to turn it on.
-- With **email**: emailed codes that verify an address, change it or reset a
-  password (`/auth/email/…`, `/auth/password/…`), as HTML and text templates in
-  `app/emails/`, and `CurrentVerifiedUser`.
-
-**Security** (`docs/SECURITY.md`): rate limiting per client in Redis (tight on
-the auth paths), an append-only audit log module (auth events go in it too),
-`Idempotency-Key` on writes, security headers with strict CORS in production,
-account lockout (423 `account_locked`, with the minutes left), counted per
-account *and* client IP so nobody can lock out an account that is not theirs,
-with a ceiling across all IPs, and device integrity (`/integrity/challenge`
-and `/verify`: Play Integrity checked with Google; App Attest left for you to
-implement).
-
-**Background & realtime:** a broker question (`none | rabbitmq | redis`)
-gives a [taskiq](https://taskiq-python.github.io/) worker
-(`docs/BACKGROUND.md`); *Scheduled tasks* add a scheduler, which purges
-expired refresh tokens nightly when there are any. *WebSockets* (`/ws`, the
-access token in the first message) and *server-sent events* (`/events`) share
-a broadcaster over Redis pub/sub (`docs/REALTIME.md`).
-
-**Services** (`docs/SERVICES.md`): email over SMTP, in HTML and text
-(Mailpit in docker-compose), a Redis cache of Pydantic models, file storage on disk or any
-S3-compatible bucket (MinIO in docker-compose), push notifications through
-FCM's HTTP v1 API, report & block (`/moderation/…`, which both stores require
-for user content), purchases (`/purchases/verify`: Google Play receipts
-checked and acknowledged, one purchase per account; App Store left for you to
-implement), remote config (`/config/maintenance`, `/app-version`, `/flags`,
-`/app-info`: what apps read at startup, kept in the database and changed with
-one command, without a deploy). FCM, Play Integrity and Play billing share one Google service
-account (`GOOGLE_SERVICE_ACCOUNT_FILE`).
-
-**Observability** (`docs/OBSERVABILITY.md`): every project gives each request
-an `X-Request-ID` (the caller's, when well formed), returns it, and puts it on
-every log line, including the background tasks the request sends; `LOG_FORMAT=json`
-writes one JSON object per line with every `extra=` field (docker-compose sets
-it), and `/health/ready` checks the broker too when there is a worker. The
-*Observability* checklist adds OpenTelemetry tracing (trace IDs on log lines;
-a task's spans join the trace of the request that sent it; Grafana's
-`otel-lgtm` in docker-compose to look at it, scraping `/metrics` too), Sentry
-(errors tagged with the request ID) and Prometheus `/metrics`. Domain events
-(Kafka) are a separate, later design (docs/adr/0008).
-
-The endpoints match what the Flutter moarch's services call (`/auth/…`,
-`/config/…`, `/integrity/…`, `/moderation/…`, `/purchases/verify`, `/ws`), and its client
-reads moarch-py's error body, `{"error": {"code", "message"}}`, so a moarch
-app and a moarch-py API work together as generated.
-
-**The modules:** each business area (orders, billing, users) is a package in
-`modules/` with its own tables, rules and endpoints. Other modules may import
-only its `public.py`, which hands out schemas and functions, never models. An
-[import-linter](https://pypi.org/project/import-linter/) contract in
-`pyproject.toml` enforces it: `uv run lint-imports` (in CI and pre-commit)
-fails when a module reaches into another's internals. Its wildcards cover
-every module, so a new module needs no config change.
-
-**The capabilities:** inside a module, each thing it does is a folder with its
-own router, schemas, service and mocks. `create module orders` starts with
-`crud/`; `create capability orders refunds` adds `refunds/` at
-`/api/v1/orders/refunds`. Tables and queries stay at the top of the module,
-where its capabilities share them
-([ADR 0011](docs/adr/0011-modules-are-split-by-capability.md)).
-
-**Modules from before 2.0.0** have every file at the top. They keep working,
-`create model` and `create capability` add to them, and moarch-py never moves
-them. Options that add sign-in code (`create auth --google`, `create
-security lockout`, `create service email` or `push`) refuse a `users` module
-from before 2.1.0, whose access tokens name no session.
-
-**Mock responses:** set `MOCK_RESPONSES=true` and every module answers from
-the sample data in its `mocks.py` files instead of the database: the same URLs,
-schemas and 404s, nothing stored, and an `X-Mock-Response: true` header. A
-client app can be built and tested before any real data exists, or with no
-database running. The settings refuse it in production.
-
-**The layers**, inside each capability: `router → service → repository → session`. Routers speak HTTP
-and return schemas; services hold the rules and commit; repositories are the
-only code that queries, and only flush. See the generated
-`docs/ARCHITECTURE.md`.
-
-**Ruff everywhere:** the same Ruff version (from `uv.lock`) and rules
-(`[tool.ruff]`) format and lint on save in VS Code, in pre-commit and in CI,
-and moarch-py formats every file it writes, so a fresh project passes
-`ruff format --check` and `ruff check` on day one.
-
-**Packages are never pinned by moarch:** `init` runs `uv add`, so every new
-project starts on the newest compatible releases, locked in `uv.lock`.
-
-### The AI agent guide
-
-`AGENTS.md` (read by Codex, Cursor, Copilot, Gemini CLI) states the project's
-rules; `CLAUDE.md` imports it for Claude Code. `.agents/skills/` holds
-step-by-step skills, with pointers in `.claude/skills/`:
-
-| Skill | For |
+| A generated file is | `update` |
 | --- | --- |
-| `moarch-add-module` | A new business module through every layer and its public.py, with its migration and tests |
-| `moarch-add-capability` | One more thing an existing module does, in its own folder |
-| `moarch-write-tests` | API and service tests on the in-memory database |
-| `moarch-fix-bug` | Reproduce with a failing test first, fix in the owning layer |
-| `moarch-review` | Review a diff against the architecture rules |
-| `moarch-make-readable` | Clear names, one job per function, comments that explain why |
-| `moarch-explain` | Teaches the Python, FastAPI, SQLAlchemy and Pydantic behind the code, step by step, with links |
+| Untouched, and the template changed | Refreshes it |
+| Edited by you, and the template changed | Lists it as *needs review* and exits 1, so CI can notice. `--force` replaces it, **and your edits are lost** |
+| New in this version | Lists it; `moarch-py update <name>` adds it |
+| No longer generated | Lists it for you to delete |
+
+- Commit `.moarch-py.yaml`: it is how `update` knows what you edited.
+- Run `uv sync` first: `update` formats with the project's own Ruff.
+- It never touches `pyproject.toml`, the files inside a module, or the two that
+  list the modules (`api/v1/router.py`, `db/models.py`).
+
+**A command that cannot finish safely** says why, exits 1 and changes nothing.
+For example, `--force` stops when git has uncommitted changes in a file it would
+replace, and a project written by a newer moarch-py is left alone.
+
+**Older projects:** modules from before 2.0.0 keep working and are never moved.
+Options that add sign-in code need a `users` module from 2.1.0 or later.
 
 ## Contributing
 
-See [AGENTS.md](AGENTS.md) for the architecture, and `.agents/skills/` for the
-procedures (add a template, try a real scaffold, release).
+[AGENTS.md](AGENTS.md) explains the code, and the reasons are in
+[docs/adr/](docs/adr/).
 
 ```bash
 uv sync
-uv run python -m pytest                 # every option, preset and combination, under a minute
-uv run python -m pytest --cov           # the same, with the lines no test reaches
-uv run python -m pytest -m scaffold     # real projects: install, ruff, mypy, pytest
+uv run python -m pytest                 # every option and preset
+uv run python -m pytest -m scaffold     # real projects: install, lint, test
 ```
 
 Found a vulnerability? See [SECURITY.md](SECURITY.md) before opening an issue.

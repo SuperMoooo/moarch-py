@@ -1,17 +1,33 @@
 # Security
 
-What this project does to protect itself, and the settings for each part.
+## In short
+
+This project comes with guards at the door. Each stops one kind of trouble, and
+you can change how strict it is in `.env`.
+
+**Example:** one such guard is account lockout. Someone tries to guess Ana's
+password:
+
+```text
+wrong, wrong, wrong…  →  the guard counts the tries
+too many              →  "wait a while", even if the next guess is right
+Ana, on her phone     →  signs in as usual
+```
+
+The guards this project has are described below. **Before real users arrive, do
+the steps in [Before going live](#before-going-live).**
+
+## Technical
 
 <!-- moarch:security-guide -->
 
-## Before going live
+### Before going live
 
-- `ENVIRONMENT=production`, a random `JWT_SECRET` (if the project has auth)
-  and your real origins in `CORS_ORIGINS`. An unset `ENVIRONMENT` means
-  production too, and there the app refuses to start with the placeholder secret.
-- Serve over HTTPS only, behind a load balancer that sets `X-Forwarded-For`,
-  and set `FORWARDED_ALLOW_IPS` to that load balancer's address (an IP or a
-  network). uvicorn takes the client's address from `X-Forwarded-For` only for
-  requests that come from those addresses; until you set it, it trusts none,
-  so every request counts as the load balancer's and shares one rate-limit
-  budget. Never `*`: any client could then choose its own address.
+1. Set `ENVIRONMENT=production`, a random `JWT_SECRET` (if the project has auth)
+   and your real origins in `CORS_ORIGINS`. An unset `ENVIRONMENT` also means
+   production, where the app refuses to start with the placeholder secret.
+2. Serve over HTTPS only, behind a load balancer that sets `X-Forwarded-For`.
+3. Set `FORWARDED_ALLOW_IPS` to the load balancer's address (an IP or a network).
+   - **Until you do**, every visitor looks like the load balancer, so they all
+     share one rate limit.
+   - **Never use `*`**: any client could then pretend to be another address.

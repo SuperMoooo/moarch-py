@@ -1,15 +1,15 @@
-## Purchases
+### Purchases
 
-`POST /purchases/verify` `{productId, source, receipt}` (signed in) asks the
-store whether the purchase is genuine, records an entitlement and answers
-`{valid}`. One purchase gives one entitlement: a receipt already used by
-another account is refused. Other modules ask `has_entitlement(session,
-user_id, product_id)` from `modules/purchases/public.py`.
+Asks the store "did this person really pay?" before unlocking anything.
 
-- **Google Play** one-time products: set `GOOGLE_SERVICE_ACCOUNT_FILE` (a
-  service account given access in Play Console → Users and permissions) and
-  `ANDROID_PACKAGE_NAME`. Verified purchases are acknowledged, as Play
-  requires within three days. Subscriptions need `purchases.subscriptionsv2`;
-  add them to `GooglePlayVerifier`.
-- **App Store:** not verified yet (503); implement `AppStoreVerifier.verify`
-  with the App Store Server API.
+- The app sends `POST /purchases/verify` `{productId, source, receipt}` (signed
+  in) and gets `{valid}`.
+- One purchase unlocks one account: a receipt another account used is refused.
+- Other modules ask `has_entitlement(session, user_id, product_id)` from
+  `modules/purchases/public.py`.
+
+| Store | State |
+| --- | --- |
+| **Google Play**, one-time products | Set `GOOGLE_SERVICE_ACCOUNT_FILE` (a service account given access in Play Console → Users and permissions) and `ANDROID_PACKAGE_NAME`. Purchases are acknowledged, as Play requires within three days |
+| **Google Play**, subscriptions | **Not included.** Add `purchases.subscriptionsv2` to `GooglePlayVerifier` |
+| **App Store** | **Not checked yet** (503). Implement `AppStoreVerifier.verify` with the App Store Server API |
