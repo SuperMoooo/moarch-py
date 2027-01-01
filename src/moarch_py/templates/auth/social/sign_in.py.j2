@@ -136,6 +136,8 @@ class SocialSignIn:
             # Linking on an unverified email would let anyone using your address sign in as you.
             raise ConflictError("An account with this email exists. Sign in with its password.")
         if existing.email_verified_at is None:
+            # Whoever opened it never proved the address is theirs; the provider just did.
+            await self.parts.shut_out_everyone(existing)
             existing.email_verified_at = now
         return existing
 

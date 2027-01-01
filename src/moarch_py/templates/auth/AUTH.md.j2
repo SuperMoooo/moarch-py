@@ -45,13 +45,17 @@ a sign-in leaves behind (refresh tokens, the device's push token, its restore
 key) is kept under that ID and goes when the session ends. A new kind joins by
 implementing `SessionBound` (`modules/users/parts.py`) and being added in
 `build_auth_parts`. Access tokens themselves are not revoked: they run out
-within `ACCESS_TOKEN_MINUTES`.
+within `ACCESS_TOKEN_MINUTES`. The one exception is an account nobody verified,
+when the owner of its address turns up (a Google or Apple sign-in, a password
+reset): `AuthParts.shut_out_everyone` raises the user's `token_version`, which
+every access token carries, so the earlier ones stop at once. Another way to
+sign in joins by implementing `CredentialStore`.
 
 ## Access tokens
 
 HS256 JWTs signed with `JWT_SECRET`, valid `ACCESS_TOKEN_MINUTES` (15). The
-app refuses to start outside `local` and `test` while the secret is the
-placeholder or shorter than 32 characters. Generate one with
+app refuses to start outside `local` and `test` (an unset `ENVIRONMENT` is
+production) while the secret is the placeholder or shorter than 32 characters. Generate one with
 `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
 
 ## The password policy

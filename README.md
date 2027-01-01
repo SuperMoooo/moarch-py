@@ -51,6 +51,7 @@ moarch-py init --no-install         # write the files, skip `uv add`
 moarch-py create module <name>      # a module: public.py, model, repository and crud/, registered at the # moarch: anchors
 moarch-py create module <name> -p path/to/project --dry-run
 moarch-py create module <name> --pagination cursor   # this module pages by cursor, whatever the project's default
+moarch-py create module <name> --public       # open endpoints; with sign-in they otherwise need a signed-in caller
 moarch-py create capability <module> <name>   # one more thing a module does (orders refunds): its own folder
 moarch-py create model <module> <name>   # another model inside a module: class, schemas, repository, test
 

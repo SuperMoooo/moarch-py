@@ -1,9 +1,13 @@
+import os
 from collections.abc import AsyncIterator
 
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
+
+# Before the app is imported: unset, it means production, which refuses placeholder secrets.
+os.environ["ENVIRONMENT"] = "test"
 
 from app.core.config import Environment, Settings
 from app.db.models import Base

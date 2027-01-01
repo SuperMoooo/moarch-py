@@ -76,7 +76,7 @@ AccessTokenDep = Annotated[AccessToken, Depends(get_access_token)]
 async def get_signed_in_user(session: SessionDep, access_token: AccessTokenDep) -> User:
     """The user whose access token came with the request; 401 without a valid one."""
     user = await UserRepository(session).get_by_id(access_token.user_id)
-    if user is None:
+    if user is None or user.token_version != access_token.version:
         raise NotAuthenticatedError(_SIGN_IN_FIRST)
     return user
 

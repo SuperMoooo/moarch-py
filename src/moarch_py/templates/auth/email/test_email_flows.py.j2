@@ -192,3 +192,15 @@ async def test_the_code_is_as_long_as_the_setting_says(
     response = await client.post(f"{URL}/email/verify", json={"code": code}, headers=headers)
 
     assert response.status_code == 204
+
+
+async def test_a_reset_shuts_out_whoever_opened_an_unverified_account(
+    client: AsyncClient, outbox: OutboxEmailSender
+) -> None:
+    squatter = _bearer(await client.post(f"{URL}/register", json=CREDENTIALS))
+    await client.post(f"{URL}/password/forgot", json={"email": CREDENTIALS["email"]})
+
+    reset = await _reset(client, _code_in(outbox.sent[-1].text))
+
+    assert reset.status_code == 204
+    assert (await client.get(f"{URL}/me", headers=squatter)).status_code == 401

@@ -1,0 +1,59 @@
+from typing import cast
+
+import httpx
+import pytest
+
+from app.core.google_service_account import GoogleServiceAccount
+from app.modules.purchases.verifiers import GooglePlayVerifier
+
+PURCHASES = "/androidpublisher/v3/applications/com.example.shop/purchases/products"
+
+
+class _Play:
+
+    def __init__(self) -> None:
+        self.asked: list[str] = []
+        self.http = httpx.AsyncClient(transport=httpx.MockTransport(self._answer))
+
+    async def headers(self, scope: str) -> dict[str, str]:
+        return {}
+
+    def _answer(self, request: httpx.Request) -> httpx.Response:
+        self.asked.append(request.url.raw_path.decode())
+        if request.url.path != f"{PURCHASES}/coins_small/tokens/real-token":
+            return httpx.Response(404)
+        return httpx.Response(200, json={"purchaseState": 0, "acknowledgementState": 1})
+
+
+@pytest.fixture
+def play() -> _Play:
+    return _Play()
+
+
+def _verifier(play: _Play) -> GooglePlayVerifier:
+    return GooglePlayVerifier(cast(GoogleServiceAccount, play), "com.example.shop")
+
+
+async def test_a_real_purchase_is_confirmed(play: _Play) -> None:
+    assert await _verifier(play).verify("coins_small", "real-token")
+
+
+@pytest.mark.parametrize(
+    ("product_id", "receipt"),
+    [
+        ("coins_small", "real-token?again=1"),
+        ("coins_small", "real-token#again"),
+        ("coins_small", "./real-token"),
+        ("coins_small", "%72eal-token"),
+        ("premium", "../../coins_small/tokens/real-token"),
+        ("premium/../coins_small", "real-token"),
+        ("coins_small/tokens/real-token?", "x"),
+        ("..", "real-token"),
+        ("coins_small", ".."),
+    ],
+)
+async def test_a_receipt_cannot_point_at_another_purchase(
+    play: _Play, product_id: str, receipt: str
+) -> None:
+    assert not await _verifier(play).verify(product_id, receipt)
+    assert all(path.count("/") == PURCHASES.count("/") + 3 for path in play.asked)

@@ -29,7 +29,9 @@ its first capability `crud/` (`router`, `schemas`, `service`, `dependencies`,
 `mocks`) and `tests/modules/<name>/` (API, public and mock tests), and registers the router in
 `api/v1/router.py` and the model in `db/models.py` at the `# moarch:` anchors.
 The scaffold is a working CRUD on a single `name` column; the next steps make
-it the real thing. Run `uv run pytest` once now: the generated tests pass.
+it the real thing. In a project with sign-in its endpoints need a signed-in caller
+(`--public` leaves them open), but any user can still read and change any row:
+if a row belongs to someone, store `user.id` on it and filter by it. Run `uv run pytest` once now: the generated tests pass.
 
 ## 2. The model (`models.py`)
 

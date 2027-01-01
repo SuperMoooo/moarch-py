@@ -22,6 +22,7 @@ def create_engine(settings: Settings) -> AsyncEngine:
         engine = create_async_engine(
             settings.database_url,
             echo=settings.database_echo,
+            hide_parameters=not settings.database_echo,
             poolclass=StaticPool,
             connect_args={"check_same_thread": False},
         )
@@ -42,6 +43,7 @@ def _create_pooled_engine(settings: Settings) -> AsyncEngine:
     return create_async_engine(
         settings.database_url,
         echo=settings.database_echo,
+        hide_parameters=not settings.database_echo,
         pool_pre_ping=True,
     )
 

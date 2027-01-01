@@ -1,0 +1,64 @@
+import pytest
+from fastapi import FastAPI
+from httpx import AsyncClient
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.idempotency import IdempotencyRecord
+
+AUTH = "/api/v1/auth"
+ANA = {"email": "ana@example.com", "password": "correct horse battery"}
+BEN = {"email": "ben@example.com", "password": "another long password"}
+
+
+@pytest.fixture
+def payments(app: FastAPI) -> list[int]:
+    runs: list[int] = []
+
+    @app.post("/payments", status_code=201)
+    async def pay(payment: dict[str, int]) -> dict[str, int]:
+        runs.append(payment["amount"])
+        return {"run": len(runs)}
+
+    return runs
+
+
+async def _pay(client: AsyncClient, access_token: str) -> dict[str, int]:
+    headers = {"Authorization": f"Bearer {access_token}", "Idempotency-Key": "pay-1"}
+    response = await client.post("/payments", json={"amount": 10}, headers=headers)
+    body: dict[str, int] = response.json()
+    return body
+
+
+async def _token(client: AsyncClient, path: str, credentials: dict[str, str]) -> str:
+    response = await client.post(f"{AUTH}{path}", json=credentials)
+    return str(response.json()["access_token"])
+
+
+async def test_a_retry_with_a_newer_access_token_runs_once(
+    client: AsyncClient, payments: list[int]
+) -> None:
+    first_token = await _token(client, "/register", ANA)
+    newer_token = await _token(client, "/login", ANA)
+
+    first = await _pay(client, first_token)
+    retry = await _pay(client, newer_token)
+
+    assert first_token != newer_token
+    assert payments == [10]
+    assert retry == first
+
+
+async def test_another_user_never_gets_the_stored_answer(
+    client: AsyncClient, payments: list[int]
+) -> None:
+    await _pay(client, await _token(client, "/register", ANA))
+    await _pay(client, await _token(client, "/register", BEN))
+
+    assert payments == [10, 10]
+
+
+async def test_sign_in_answers_are_never_stored(client: AsyncClient, session: AsyncSession) -> None:
+    await client.post(f"{AUTH}/register", json=ANA, headers={"Idempotency-Key": "register-1"})
+
+    assert await session.scalar(select(func.count()).select_from(IdempotencyRecord)) == 0

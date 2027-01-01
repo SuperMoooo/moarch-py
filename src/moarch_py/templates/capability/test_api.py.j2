@@ -1,6 +1,24 @@
+{% if requires_sign_in %}
+import pytest
+{% endif %}
 from httpx import AsyncClient
 
 URL = "/api/v1/{{ module.url_path }}/{{ capability.url_path }}"
+{% if requires_sign_in %}
+
+
+@pytest.fixture(autouse=True)
+def sign_in(client: AsyncClient, signed_in_headers: dict[str, str]) -> None:
+    client.headers.update(signed_in_headers)
+
+
+async def test_the_{{ capability.package }}_example_needs_a_signed_in_caller(client: AsyncClient) -> None:
+    del client.headers["Authorization"]
+
+    response = await client.get(URL)
+
+    assert response.status_code == 401
+{% endif %}
 
 
 async def test_the_{{ capability.package }}_example_answers(client: AsyncClient) -> None:

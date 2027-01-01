@@ -468,6 +468,13 @@ OPTION_SPECS: tuple[ScaffoldSpec, ...] = (
         _IDEMPOTENCY,
     ),
     _file(
+        "test-idempotent-sign-in",
+        "tests/test_idempotent_sign_in.py",
+        "auth/sign_in/test_idempotent_sign_in.py.j2",
+        "security",
+        _on("auth", "idempotency"),
+    ),
+    _file(
         "security-headers",
         f"{_PKG}/core/security_headers.py",
         "security/security_headers.py.j2",
@@ -648,6 +655,13 @@ OPTION_SPECS: tuple[ScaffoldSpec, ...] = (
     ),
     _file(
         "sentry", f"{_PKG}/core/sentry.py", "observability/sentry.py.j2", "observability", _SENTRY
+    ),
+    _file(
+        "test-sentry",
+        "tests/test_sentry.py",
+        "observability/test_sentry.py.j2",
+        "observability",
+        _SENTRY,
     ),
     _file(
         "metrics",
@@ -884,6 +898,13 @@ OPTION_SPECS: tuple[ScaffoldSpec, ...] = (
         "services",
         _PURCHASES,
     ),
+    _file(
+        "test-google-play-verifier",
+        "tests/modules/purchases/test_google_play_verifier.py",
+        "purchases/test_google_play_verifier.py.j2",
+        "services",
+        _PURCHASES,
+    ),
     # ── Remote config: maintenance, app version, flags, app info ──
     _file(
         "remote-config",
@@ -1057,6 +1078,26 @@ def _auth_inserts() -> tuple[AnchorInsert, ...]:
             _AUTH,
             template="auth/insert/settings_checks.py.j2",
         ),
+        _insert(
+            "auth-mock-user-import",
+            _MAIN,
+            "main-imports",
+            _AUTH,
+            text=_users_import("dependencies", "get_current_user")
+            + "\n"
+            + _users_import("public", "SignedInUser"),
+        ),
+        _insert(
+            "auth-mock-user",
+            _MAIN,
+            "app-state",
+            _AUTH,
+            text="if settings.mock_responses:\n"
+            "    # No account has ID 0, so sample data is never mixed with a real user's.\n"
+            "    app.dependency_overrides[get_current_user] = lambda: SignedInUser(\n"
+            '        id=0, email="sample@example.com", email_verified=True\n'
+            "    )",
+        ),
         _insert("auth-env", _ENV, "env", _AUTH, template="auth/insert/env.j2"),
         _insert(
             "auth-fixtures", _CONFTEST, "fixtures", _AUTH, template="auth/insert/fixtures.py.j2"
@@ -1190,6 +1231,20 @@ def _auth_inserts() -> tuple[AnchorInsert, ...]:
             "module-repositories",
             _SOCIAL,
             template="auth/insert/social_repository.py.j2",
+        ),
+        _insert(
+            "social-dependencies-import",
+            users_dependencies,
+            "parts-imports",
+            _SOCIAL,
+            text=_users_import("repository", "LinkedIdentityRepository"),
+        ),
+        _insert(
+            "social-dependencies",
+            users_dependencies,
+            "auth-parts",
+            _SOCIAL,
+            text="parts.credentials.append(LinkedIdentityRepository(session))",
         ),
         _insert(
             "social-guide",
@@ -1683,6 +1738,21 @@ def _security_inserts() -> tuple[AnchorInsert, ...]:
             "middleware",
             _IDEMPOTENCY,
             text="app.add_middleware(IdempotencyMiddleware)",
+        ),
+        _insert(
+            "idempotency-auth-import",
+            f"{_PKG}/core/idempotency.py",
+            "idempotency-imports",
+            _on("auth", "idempotency"),
+            # Not through public.py: a project whose users module is older does not export it.
+            text=_users_import("sign_in.tokens", "user_id_from_access_token"),
+        ),
+        _insert(
+            "idempotency-auth",
+            f"{_PKG}/core/idempotency.py",
+            "idempotency-caller",
+            _on("auth", "idempotency"),
+            text="read_user_id = user_id_from_access_token",
         ),
         _insert(
             "idempotency-guide",

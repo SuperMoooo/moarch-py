@@ -1,8 +1,12 @@
+from datetime import UTC, datetime
+
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ConflictError
+from app.modules.users.dependencies import build_auth_parts
 from app.modules.users.models import User
 from app.modules.users.parts import AuthParts
 from app.modules.users.sign_in.passwords import hash_password
@@ -57,6 +61,48 @@ async def test_a_verified_email_links_to_the_existing_account(
     identity = await LinkedIdentityRepository(session).find("google", "g-1")
     assert identity is not None
     assert identity.user_id == existing.id
+
+
+async def test_whoever_opened_an_unverified_account_loses_it_to_its_owner(
+    app: FastAPI, client: AsyncClient
+) -> None:
+    squatter = {"email": "di@example.com", "password": "opened by someone else"}
+    opened = (await client.post("/api/v1/auth/register", json=squatter)).json()
+    old_access = {"Authorization": f"Bearer {opened['access_token']}"}
+
+    async with app.state.session_factory() as session:
+        settings = app.state.settings
+        request = Request({"type": "http", "app": app, "headers": []})
+        parts = build_auth_parts(session, settings, request)
+        users = UserRepository(session)
+        auth = AuthService(session, users, DeviceTokenRepository(session), settings, parts)
+        social = SocialSignIn(session, users, LinkedIdentityRepository(session), auth, parts)
+        tokens = await social.sign_in(_account())
+
+    owner = {"Authorization": f"Bearer {tokens.access_token}"}
+    login = await client.post("/api/v1/auth/login", json=squatter)
+    me = await client.get("/api/v1/auth/me", headers=owner)
+    assert login.status_code == 401
+    assert (await client.get("/api/v1/auth/me", headers=old_access)).status_code == 401
+    assert me.json()["has_password"] is False
+    if opened["refresh_token"] is not None:
+        body = {"refresh_token": opened["refresh_token"]}
+        assert (await client.post("/api/v1/auth/refresh", json=body)).status_code == 401
+
+
+async def test_a_verified_account_keeps_its_password_when_linked(
+    app: FastAPI, session: AsyncSession
+) -> None:
+    password_hash = await hash_password("x" * 10)
+    user = User(
+        email="di@example.com", password_hash=password_hash, email_verified_at=datetime.now(UTC)
+    )
+    await UserRepository(session).add(user)
+    await session.commit()
+
+    await _social(app, session).sign_in(_account())
+
+    assert user.password_hash == password_hash
 
 
 async def test_an_unverified_email_never_links(app: FastAPI, session: AsyncSession) -> None:

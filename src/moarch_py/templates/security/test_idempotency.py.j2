@@ -1,6 +1,12 @@
+from datetime import UTC, datetime, timedelta
+
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from httpx import AsyncClient
+from sqlalchemy import func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.idempotency import IdempotencyRecord
 
 
 def _count_payments(app: FastAPI) -> list[int]:
@@ -51,6 +57,23 @@ async def test_a_server_error_is_not_kept(app: FastAPI, client: AsyncClient) -> 
     await client.post("/flaky", headers=headers)
 
     assert runs == [0, 0]
+
+
+async def test_answers_older_than_a_day_are_deleted(
+    app: FastAPI, client: AsyncClient, session: AsyncSession
+) -> None:
+    runs = _count_payments(app)
+    await client.post("/payments", json={"amount": 1}, headers={"Idempotency-Key": "old"})
+    two_days_ago = datetime.now(UTC) - timedelta(days=2)
+    await session.execute(update(IdempotencyRecord).values(created_at=two_days_ago))
+    await session.commit()
+
+    await client.post("/payments", json={"amount": 2}, headers={"Idempotency-Key": "new"})
+    kept = await session.scalar(select(func.count()).select_from(IdempotencyRecord))
+    await client.post("/payments", json={"amount": 1}, headers={"Idempotency-Key": "old"})
+
+    assert kept == 1
+    assert runs == [1, 2, 1]
 
 
 async def test_requests_without_a_key_always_run(app: FastAPI, client: AsyncClient) -> None:

@@ -1,0 +1,59 @@
+import json
+import secrets
+from collections.abc import Iterator
+from typing import ClassVar
+
+import pytest
+import sentry_sdk
+from fastapi import FastAPI
+from httpx import ASGITransport, AsyncClient
+from sentry_sdk.envelope import Envelope
+from sentry_sdk.transport import Transport
+
+from app.core.config import Environment, Settings
+from app.core.sentry import configure_sentry
+
+
+class _KeptEvents(Transport):
+    sent: ClassVar[list[str]] = []
+
+    def capture_envelope(self, envelope: Envelope) -> None:
+        self.sent.extend(json.dumps(item.payload.json, default=str) for item in envelope.items)
+
+
+@pytest.fixture
+def sentry_app(monkeypatch: pytest.MonkeyPatch) -> Iterator[FastAPI]:
+    """An app that reports to a list instead of Sentry."""
+    _KeptEvents.sent.clear()
+    start = sentry_sdk.init
+    monkeypatch.setattr(
+        sentry_sdk, "init", lambda **options: start(transport=_KeptEvents, **options)
+    )
+    configure_sentry(
+        Settings(
+            environment=Environment.TEST,
+            sentry_dsn="https://key@o1.ingest.sentry.io/1",
+            sentry_traces_sample_rate=1.0,
+        )
+    )
+    yield FastAPI()
+    start()
+
+
+async def test_an_error_report_holds_no_body_and_no_local_variable(sentry_app: FastAPI) -> None:
+    @sentry_app.post("/boom")
+    async def boom(body: dict[str, str]) -> None:
+        password = body["password"]
+        raise RuntimeError(f"failed with {len(password)} characters")
+
+    # Random: a literal would show up in the report as a line of this file's source.
+    typed_password = secrets.token_hex()
+    transport = ASGITransport(app=sentry_app, raise_app_exceptions=False)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post("/boom", json={"password": typed_password})
+    sentry_sdk.flush()
+
+    reports = "".join(_KeptEvents.sent)
+    assert response.status_code == 500
+    assert "RuntimeError" in reports
+    assert typed_password not in reports

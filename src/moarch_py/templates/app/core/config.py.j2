@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     app_name: str = "{{ name.title }}"
-    environment: Environment = Environment.LOCAL
+    environment: Environment = Environment.PRODUCTION
     debug: bool = False
     log_level: str = "INFO"
     log_format: LogFormat = LogFormat.TEXT

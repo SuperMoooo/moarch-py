@@ -1,2 +1,3 @@
 email_sender: EmailSender = request.app.state.email_sender
 parts.verification = EmailVerification(EmailCodeRepository(session), settings, email_sender)
+parts.credentials.append(EmailCodeRepository(session))

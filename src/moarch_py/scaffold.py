@@ -91,7 +91,7 @@ def plan_options(
     context = project_context(options, uv_version=uv_version)
     plan = FilePlan(root)
     if previous is not None and has_outdated_users(root):
-        _refuse_new_users_files(options, previous)
+        _refuse_new_users_files(root, options, previous)
 
     def became_true(when: Callable[[ProjectOptions], bool]) -> bool:
         return when(options) and (previous is None or not when(previous))
@@ -139,15 +139,26 @@ def is_flat_module(root: Path, module_package: str) -> bool:
 
 
 def has_outdated_users(root: Path) -> bool:
-    """Whether the project's sign-in code is from before 2.1.0, which the current files do not fit.
+    """Whether the project's sign-in code is from before 2.1.1, which the current files do not fit.
 
-    Before 2.0.0 it was flat; before 2.1.0 its access tokens named no session.
+    Before 2.0.0 it was flat; before 2.1.0 its access tokens named no session; before
+    2.1.1 an account nobody verified could not be taken from whoever opened it.
     """
+    if is_flat_module(root, "users"):
+        return True
     users = root / _USERS_DIR
-    has_sign_in = (users / "sign_in/service.py").is_file()
-    return is_flat_module(root, "users") or (
-        has_sign_in and not (users / "account/service.py").is_file()
-    )
+    if not (users / "sign_in/service.py").is_file():
+        return False
+    parts = users / "parts.py"
+    return not parts.is_file() or "class CredentialStore" not in read_project_text(parts)
+
+
+IDEMPOTENCY_SLUGS = frozenset({"idempotency", "test-idempotency", "test-idempotent-sign-in"})
+
+
+def cannot_name_idempotent_callers(root: Path) -> bool:
+    """Whether `users` is flat, without the `sign_in/tokens.py` core/idempotency.py imports."""
+    return is_flat_module(root, "users")
 
 
 def is_users_file(path: str) -> bool:
@@ -155,15 +166,18 @@ def is_users_file(path: str) -> bool:
     return path.startswith((_USERS_DIR, "tests/modules/users/"))
 
 
-def _refuse_new_users_files(options: ProjectOptions, previous: ProjectOptions) -> None:
+def _refuse_new_users_files(root: Path, options: ProjectOptions, previous: ProjectOptions) -> None:
     """Stops an option that adds sign-in code importing files `users` lacks."""
     targets: list[tuple[str, Callable[[ProjectOptions], bool]]] = [
         *((spec.path, spec.when) for spec in CATALOG),
         *((insert.path, insert.when) for insert in INSERTS),
     ]
-    if any(is_users_file(path) and when(options) and not when(previous) for path, when in targets):
+    adds_idempotency = options.idempotency and not previous.idempotency
+    if (adds_idempotency and cannot_name_idempotent_callers(root)) or any(
+        is_users_file(path) and when(options) and not when(previous) for path, when in targets
+    ):
         raise FlatModuleError(
-            f"This option adds code to {_USERS_DIR}, and yours is from before moarch-py 2.1, "
+            f"This option adds code to {_USERS_DIR}, and yours is from before moarch-py 2.1.1, "
             "so the new code would not import. Generate a new project with the same options "
             "beside this one and bring its users module over, or add the option by hand."
         )
@@ -348,15 +362,23 @@ def _refuse_registered_class(root: Path, module_package: str, model_class: str) 
             )
 
 
+def requires_sign_in(manifest: ProjectManifest, *, is_public: bool) -> bool:
+    """Whether new endpoints ask for a signed-in caller: always when the project has sign-in."""
+    return options_from_manifest(manifest).auth and not is_public
+
+
 def plan_module(
     root: Path,
     manifest: ProjectManifest,
     module: ModuleName,
     pagination: Pagination | None = None,
+    *,
+    is_public: bool = False,
 ) -> FilePlan:
     """The module's files and tests, plus its registration at the two anchors.
 
-    [pagination] overrides the project's own (`.moarch-py.yaml`) for this module.
+    [pagination] overrides the project's own (`.moarch-py.yaml`) for this module. In a
+    project with sign-in its endpoints need a signed-in caller unless [is_public].
     """
     if is_flat_module(root, module.package):
         raise FlatModuleError(
@@ -369,6 +391,7 @@ def plan_module(
         "module": module,
         "database": Database(manifest.database),
         "pagination": (pagination or Pagination(manifest.pagination)).value,
+        "requires_sign_in": requires_sign_in(manifest, is_public=is_public),
     }
     module_dir = f"{APP_PACKAGE}/modules/{module.package}"
 
@@ -542,7 +565,14 @@ class CapabilityExistsError(Exception):
     """Raised when the module already has a folder of the capability's name."""
 
 
-def plan_capability(root: Path, module: ModuleName, capability: CapabilityName) -> FilePlan:
+def plan_capability(
+    root: Path,
+    manifest: ProjectManifest,
+    module: ModuleName,
+    capability: CapabilityName,
+    *,
+    is_public: bool = False,
+) -> FilePlan:
     """A capability's folder inside a module, its test and its router's registration.
 
     It makes no table: the capabilities of a module share its models.py and
@@ -558,7 +588,11 @@ def plan_capability(root: Path, module: ModuleName, capability: CapabilityName) 
     if (root / capability_dir).exists():
         raise CapabilityExistsError(f"{capability_dir}/ already exists.")
 
-    context = {"module": module, "capability": capability}
+    context = {
+        "module": module,
+        "capability": capability,
+        "requires_sign_in": requires_sign_in(manifest, is_public=is_public),
+    }
     plan = FilePlan(root)
     plan.add(f"{capability_dir}/__init__.py", "")
     for name in _CAPABILITY_FILES:

@@ -106,7 +106,7 @@ class AuthService:
         if self.parts.refresh_tokens is not None:
             refresh_token = await self.parts.refresh_tokens.issue(user.id, session_id)
         return TokenPair(
-            access_token=create_access_token(user.id, session_id, self.settings),
+            access_token=create_access_token(user, session_id, self.settings),
             refresh_token=refresh_token,
         )
 
