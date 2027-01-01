@@ -1,0 +1,22 @@
+from typing import Annotated
+
+from pydantic import BaseModel, StringConstraints
+
+from app.modules.users.sign_in.schemas import PasswordText
+
+PersonName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
+]
+
+
+class ProfileUpdate(BaseModel):
+    """The body of `PATCH /auth/me`."""
+
+    name: PersonName
+
+
+class PasswordChangeRequest(BaseModel):
+    """The body of `POST /auth/password/change`."""
+
+    current_password: PasswordText
+    new_password: PasswordText

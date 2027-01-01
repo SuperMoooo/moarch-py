@@ -1,2 +1,2 @@
-email_verification_url: str = "http://localhost:8000/api/v1/auth/email/verify"
-password_reset_url: str = "http://localhost:3000/reset-password"
+# Digits in an emailed code, 6 to 12. The app's ApiConstants.emailCodeLength is the same.
+email_code_length: int = Field(default=6, ge=6, le=12)

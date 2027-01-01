@@ -1,0 +1,72 @@
+from enum import StrEnum
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, Field, RootModel
+
+Version = Annotated[str, Field(pattern=r"^\d+\.\d+\.\d+$", examples=["2.4.0"])]
+SecureUrl = Annotated[str, Field(pattern=r"^https://\S+$", examples=["https://example.com"])]
+
+
+class DocumentName(StrEnum):
+    """The documents there are, each read at `GET /config/<name>`."""
+
+    MAINTENANCE = "maintenance"
+    APP_VERSION = "app-version"
+    FLAGS = "flags"
+    APP_INFO = "app-info"
+
+
+class _Document(BaseModel):
+    # A misspelt key is refused when it is written, not silently ignored by the app.
+    model_config = ConfigDict(extra="forbid")
+
+
+class Maintenance(_Document):
+    """While [active], apps show this message in place of their screens. The API still answers."""
+
+    active: bool = False
+    title: str | None = None
+    message: str | None = None
+
+
+class VersionPolicy(_Document):
+    """Below [min_version] an app must update; below [latest_version] it suggests to."""
+
+    min_version: Version | None = None
+    latest_version: Version | None = None
+    store_url: SecureUrl | None = None
+    title: str | None = None
+    message: str | None = None
+
+
+class AppVersion(VersionPolicy):
+    """The policy for every platform, and what differs on one of them."""
+
+    android: VersionPolicy | None = None
+    ios: VersionPolicy | None = None
+
+
+class Flags(RootModel[dict[str, bool | int | float | str]]):
+    """Switches and values apps read by name, such as `new_checkout`."""
+
+    root: dict[str, bool | int | float | str] = {}
+
+
+class AppInfo(_Document):
+    """Who publishes the app and where its pages are. What is missing, the app has built in."""
+
+    company_name: str | None = None
+    support_email: str | None = None
+    website_url: SecureUrl | None = None
+    privacy_url: SecureUrl | None = None
+    terms_url: SecureUrl | None = None
+    play_store_id: str | None = None
+    app_store_id: str | None = None
+
+
+DOCUMENT_SCHEMAS: dict[DocumentName, type[BaseModel]] = {
+    DocumentName.MAINTENANCE: Maintenance,
+    DocumentName.APP_VERSION: AppVersion,
+    DocumentName.FLAGS: Flags,
+    DocumentName.APP_INFO: AppInfo,
+}

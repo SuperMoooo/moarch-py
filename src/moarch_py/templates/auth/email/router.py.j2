@@ -1,27 +1,21 @@
-from typing import Annotated
+from fastapi import APIRouter, BackgroundTasks, Request, status
 
-from fastapi import APIRouter, Query, status
-from fastapi.responses import HTMLResponse
-
-from app.modules.users.dependencies import SignedInUserDep
-from app.modules.users.email.flows import EmailFlowsDep
-from app.modules.users.email.schemas import PasswordForgotRequest, PasswordResetRequest
+from app.modules.users.dependencies import ClientAddressDep, SignedInUserDep
+from app.modules.users.email.flows import EmailFlowsDep, email_password_reset
+from app.modules.users.email.schemas import (
+    EmailChangeRequest,
+    EmailCodeRequest,
+    PasswordForgotRequest,
+    PasswordResetRequest,
+)
 
 router = APIRouter()
 
-_VERIFIED_PAGE = (
-    "<!doctype html><meta charset=utf-8><title>Email confirmed</title>"
-    "<p>Your email address is confirmed. You can go back to the app.</p>"
-)
 
-
-@router.get("/email/verify", response_class=HTMLResponse)
-async def verify_email(
-    code: Annotated[str, Query(min_length=1, max_length=256)], flows: EmailFlowsDep
-) -> HTMLResponse:
-    """The link in the verification email; answers with a page, since a browser opens it."""
-    await flows.verify_email(code)
-    return HTMLResponse(_VERIFIED_PAGE)
+@router.post("/email/verify", status_code=status.HTTP_204_NO_CONTENT)
+async def verify_email(data: EmailCodeRequest, user: SignedInUserDep, flows: EmailFlowsDep) -> None:
+    """Confirms the signed-in user's address; 400 for a wrong, used or expired code."""
+    await flows.verify_email(user, data.code)
 
 
 @router.post("/email/resend", status_code=status.HTTP_204_NO_CONTENT)
@@ -30,13 +24,31 @@ async def resend_verification_email(user: SignedInUserDep, flows: EmailFlowsDep)
     await flows.resend_verification(user)
 
 
+@router.post("/email/change", status_code=status.HTTP_204_NO_CONTENT)
+async def request_email_change(
+    data: EmailChangeRequest, user: SignedInUserDep, client: ClientAddressDep, flows: EmailFlowsDep
+) -> None:
+    """Emails a code to the new address; 400 for a wrong password, 409 if it is taken."""
+    await flows.request_email_change(user, data.new_email, data.password, client)
+
+
+@router.post("/email/change/confirm", status_code=status.HTTP_204_NO_CONTENT)
+async def confirm_email_change(
+    data: EmailCodeRequest, user: SignedInUserDep, flows: EmailFlowsDep
+) -> None:
+    """Changes the address; 400 for a wrong, used or expired code."""
+    await flows.confirm_email_change(user, data.code)
+
+
 @router.post("/password/forgot", status_code=status.HTTP_202_ACCEPTED)
-async def forgot_password(data: PasswordForgotRequest, flows: EmailFlowsDep) -> None:
-    """Emails a reset link; 202 whether or not the address has an account."""
-    await flows.request_password_reset(data.email)
+async def forgot_password(
+    data: PasswordForgotRequest, request: Request, background: BackgroundTasks
+) -> None:
+    """Emails a reset code; 202 whether or not the address has an account."""
+    background.add_task(email_password_reset, request.app, data.email)
 
 
 @router.post("/password/reset", status_code=status.HTTP_204_NO_CONTENT)
 async def reset_password(data: PasswordResetRequest, flows: EmailFlowsDep) -> None:
-    """Sets a new password with the emailed code; 400 for a used or expired code."""
-    await flows.reset_password(data.code, data.password)
+    """Sets a new password with the emailed code; 400 for a wrong, used or expired code."""
+    await flows.reset_password(data.email, data.code, data.password)

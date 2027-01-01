@@ -1,0 +1,9 @@
+@model_validator(mode="after")
+def refuse_malformed_certificate_fingerprints(self) -> Self:
+    """Stops the app at startup rather than refuse every restore key later."""
+    for fingerprint in self.android_certificate_fingerprints:
+        if not re.fullmatch(r"([0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}", fingerprint):
+            raise ValueError(
+                f"ANDROID_CERTIFICATE_FINGERPRINTS: {fingerprint} is not a SHA-256 fingerprint."
+            )
+    return self

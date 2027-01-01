@@ -1,42 +1,69 @@
 import re
 
-from httpx import AsyncClient
+from fastapi import FastAPI
+from httpx import AsyncClient, Response
 
+from app.core.config import Settings
 from app.services.email import OutboxEmailSender
 
 URL = "/api/v1/auth"
 CREDENTIALS = {"email": "gus@example.com", "password": "a long enough password"}
 
 
-def _code_in(text: str) -> str:
-    found = re.search(r"code=([\w-]+)", text)
+def _code_in(text: str, length: int = 6) -> str:
+    found = re.search(r"^[0-9]+$", text, re.MULTILINE)
     assert found is not None, text
-    return found.group(1)
+    assert len(found.group(0)) == length
+    return found.group(0)
 
 
-async def test_registering_emails_a_verification_link(
+def _another(code: str) -> str:
+    return f"{(int(code) + 1) % 1_000_000:06}"
+
+
+async def _reset(client: AsyncClient, code: str) -> Response:
+    body = {"email": CREDENTIALS["email"], "code": code, "password": "a brand new password"}
+    return await client.post(f"{URL}/password/reset", json=body)
+
+
+def _bearer(response: Response) -> dict[str, str]:
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+
+async def test_the_emailed_code_confirms_the_address_and_a_retry_is_harmless(
+    client: AsyncClient, outbox: OutboxEmailSender
+) -> None:
+    headers = _bearer(await client.post(f"{URL}/register", json=CREDENTIALS))
+    email = outbox.sent[-1]
+    code = _code_in(email.text)
+
+    first = await client.post(f"{URL}/email/verify", json={"code": code}, headers=headers)
+    second = await client.post(f"{URL}/email/verify", json={"code": code}, headers=headers)
+    me = (await client.get(f"{URL}/me", headers=headers)).json()
+
+    assert email.to == "gus@example.com"
+    assert email.html is not None
+    assert code in email.html
+    assert first.status_code == 204
+    assert second.status_code == 204
+    assert me["email_verified"] is True
+
+
+async def test_another_users_code_confirms_nothing(
     client: AsyncClient, outbox: OutboxEmailSender
 ) -> None:
     await client.post(f"{URL}/register", json=CREDENTIALS)
-
-    assert outbox.sent[-1].to == "gus@example.com"
-    assert "code=" in outbox.sent[-1].text
-
-
-async def test_the_link_confirms_the_address_once(
-    client: AsyncClient, outbox: OutboxEmailSender
-) -> None:
-    registered = await client.post(f"{URL}/register", json=CREDENTIALS)
     code = _code_in(outbox.sent[-1].text)
+    other = _bearer(
+        await client.post(f"{URL}/register", json={**CREDENTIALS, "email": "hal@example.com"})
+    )
 
-    first = await client.get(f"{URL}/email/verify", params={"code": code})
-    second = await client.get(f"{URL}/email/verify", params={"code": code})
-    headers = {"Authorization": f"Bearer {registered.json()['access_token']}"}
-    me = (await client.get(f"{URL}/me", headers=headers)).json()
+    if code == _code_in(outbox.sent[-1].text):
+        code = _another(code)
 
-    assert first.status_code == 200
-    assert second.status_code == 400
-    assert me["email_verified"] is True
+    response = await client.post(f"{URL}/email/verify", json={"code": code}, headers=other)
+
+    assert response.status_code == 400
 
 
 async def test_forgot_answers_the_same_for_an_unknown_email(
@@ -48,16 +75,14 @@ async def test_forgot_answers_the_same_for_an_unknown_email(
     assert outbox.sent == []
 
 
-async def test_a_reset_link_sets_the_new_password(
+async def test_a_reset_code_sets_the_new_password(
     client: AsyncClient, outbox: OutboxEmailSender
 ) -> None:
     await client.post(f"{URL}/register", json=CREDENTIALS)
     await client.post(f"{URL}/password/forgot", json={"email": CREDENTIALS["email"]})
     code = _code_in(outbox.sent[-1].text)
 
-    reset = await client.post(
-        f"{URL}/password/reset", json={"code": code, "password": "a brand new password"}
-    )
+    reset = await _reset(client, code)
     old = await client.post(f"{URL}/login", json=CREDENTIALS)
     new = await client.post(
         f"{URL}/login", json={**CREDENTIALS, "password": "a brand new password"}
@@ -66,3 +91,104 @@ async def test_a_reset_link_sets_the_new_password(
     assert reset.status_code == 204
     assert old.status_code == 401
     assert new.status_code == 200
+
+
+async def test_a_code_stops_working_after_five_wrong_tries(
+    client: AsyncClient, outbox: OutboxEmailSender
+) -> None:
+    await client.post(f"{URL}/register", json=CREDENTIALS)
+    await client.post(f"{URL}/password/forgot", json={"email": CREDENTIALS["email"]})
+    code = _code_in(outbox.sent[-1].text)
+
+    for _ in range(5):
+        wrong = await _reset(client, _another(code))
+        assert wrong.status_code == 400
+    right = await _reset(client, code)
+
+    assert right.status_code == 400
+
+
+async def test_a_new_code_replaces_the_last_one(
+    client: AsyncClient, outbox: OutboxEmailSender
+) -> None:
+    await client.post(f"{URL}/register", json=CREDENTIALS)
+    for _ in range(2):
+        await client.post(f"{URL}/password/forgot", json={"email": CREDENTIALS["email"]})
+    first, second = (_code_in(email.text) for email in outbox.sent[-2:])
+
+    replaced = await _reset(client, first if first != second else _another(second))
+    newest = await _reset(client, second)
+
+    assert replaced.status_code == 400
+    assert newest.status_code == 204
+
+
+async def test_an_account_gets_five_codes_an_hour(
+    client: AsyncClient, outbox: OutboxEmailSender
+) -> None:
+    headers = _bearer(await client.post(f"{URL}/register", json=CREDENTIALS))
+
+    statuses = [
+        (await client.post(f"{URL}/email/resend", headers=headers)).status_code for _ in range(5)
+    ]
+
+    assert statuses == [204, 204, 204, 204, 429]
+    assert len(outbox.sent) == 5
+
+
+async def test_the_address_changes_once_the_new_one_answers(
+    client: AsyncClient, outbox: OutboxEmailSender
+) -> None:
+    headers = _bearer(await client.post(f"{URL}/register", json=CREDENTIALS))
+    request = {"new_email": "New@example.com", "password": CREDENTIALS["password"]}
+
+    asked = await client.post(f"{URL}/email/change", json=request, headers=headers)
+    sent = outbox.sent[-1]
+    before = (await client.get(f"{URL}/me", headers=headers)).json()
+    confirmed = await client.post(
+        f"{URL}/email/change/confirm", json={"code": _code_in(sent.text)}, headers=headers
+    )
+    after = (await client.get(f"{URL}/me", headers=headers)).json()
+
+    assert asked.status_code == confirmed.status_code == 204
+    assert sent.to == "new@example.com"
+    assert before["email"] == "gus@example.com"
+    assert after["email"] == "new@example.com"
+    assert after["email_verified"] is True
+    assert outbox.sent[-1].to == "gus@example.com"
+
+
+async def test_an_email_change_needs_the_password_and_a_free_address(
+    client: AsyncClient, outbox: OutboxEmailSender
+) -> None:
+    headers = _bearer(await client.post(f"{URL}/register", json=CREDENTIALS))
+    await client.post(f"{URL}/register", json={**CREDENTIALS, "email": "hal@example.com"})
+    sent_before = len(outbox.sent)
+
+    wrong_password = await client.post(
+        f"{URL}/email/change",
+        json={"new_email": "new@example.com", "password": "not the password"},
+        headers=headers,
+    )
+    taken = await client.post(
+        f"{URL}/email/change",
+        json={"new_email": "hal@example.com", "password": CREDENTIALS["password"]},
+        headers=headers,
+    )
+
+    assert wrong_password.status_code == 400
+    assert taken.status_code == 409
+    assert len(outbox.sent) == sent_before
+
+
+async def test_the_code_is_as_long_as_the_setting_says(
+    app: FastAPI, client: AsyncClient, outbox: OutboxEmailSender
+) -> None:
+    settings: Settings = app.state.settings
+    settings.email_code_length = 8
+
+    headers = _bearer(await client.post(f"{URL}/register", json=CREDENTIALS))
+    code = _code_in(outbox.sent[-1].text, length=8)
+    response = await client.post(f"{URL}/email/verify", json={"code": code}, headers=headers)
+
+    assert response.status_code == 204

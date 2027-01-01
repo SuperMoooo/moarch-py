@@ -1,0 +1,61 @@
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Request, status
+
+from app.core.config import Settings
+from app.db.session import SessionDep
+from app.modules.users.account.schemas import PasswordChangeRequest, ProfileUpdate
+from app.modules.users.account.service import AccountService
+from app.modules.users.dependencies import (
+    AccessTokenDep,
+    AuthPartsDep,
+    ClientAddressDep,
+    SignedInUserDep,
+)
+from app.modules.users.repository import UserRepository
+from app.modules.users.sign_in.schemas import UserRead
+
+
+def get_account_service(
+    session: SessionDep, request: Request, parts: AuthPartsDep
+) -> AccountService:
+    """The account service on this request's session."""
+    settings: Settings = request.app.state.settings
+    return AccountService(session, UserRepository(session), settings, parts)
+
+
+AccountServiceDep = Annotated[AccountService, Depends(get_account_service)]
+
+router = APIRouter()
+
+
+@router.patch("/me")
+async def update_me(
+    data: ProfileUpdate, user: SignedInUserDep, service: AccountServiceDep
+) -> UserRead:
+    """Changes the signed-in user's name."""
+    return UserRead.from_user(await service.rename(user, data.name))
+
+
+@router.post("/password/change", status_code=status.HTTP_204_NO_CONTENT)
+async def change_password(
+    data: PasswordChangeRequest,
+    user: SignedInUserDep,
+    access_token: AccessTokenDep,
+    client: ClientAddressDep,
+    service: AccountServiceDep,
+) -> None:
+    """Sets a new password and signs the other devices out; 400 for a wrong current one."""
+    await service.change_password(
+        user,
+        data.current_password,
+        data.new_password,
+        client=client,
+        session_id=access_token.session_id,
+    )
+
+
+@router.post("/logout/all", status_code=status.HTTP_204_NO_CONTENT)
+async def logout_everywhere(user: SignedInUserDep, service: AccountServiceDep) -> None:
+    """Signs the user out on every device, this one too."""
+    await service.sign_out_everywhere(user)

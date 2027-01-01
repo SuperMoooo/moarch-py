@@ -3,9 +3,43 @@ class EmailCodeRepository(BaseRepository[EmailCode]):
 
     model = EmailCode
 
-    async def find(self, purpose: str, code_hash: str) -> EmailCode | None:
-        """The code with this hash for this purpose, used or not."""
-        query = select(EmailCode).where(
-            EmailCode.purpose == purpose, EmailCode.code_hash == code_hash
+    async def find_newest(self, user_id: int, purpose: str) -> EmailCode | None:
+        """The last code the user was sent for this purpose, used or not."""
+        query = (
+            select(EmailCode)
+            .where(EmailCode.user_id == user_id, EmailCode.purpose == purpose)
+            .order_by(EmailCode.id.desc())
+            .limit(1)
         )
         return await self.session.scalar(query)
+
+    async def count_expiring_after(self, user_id: int, purpose: str, moment: datetime) -> int:
+        """How many of the user's codes for this purpose expire after [moment], used or not."""
+        query = select(func.count()).where(
+            EmailCode.user_id == user_id,
+            EmailCode.purpose == purpose,
+            EmailCode.expires_at > moment,
+        )
+        return await self.session.scalar(query) or 0
+
+    async def take_attempt(self, code_id: int, limit: int) -> bool:
+        """Counts one try in a single statement; False once [limit] were made."""
+        result = await self.session.execute(
+            update(EmailCode)
+            .where(EmailCode.id == code_id, EmailCode.attempts < limit)
+            .values(attempts=EmailCode.attempts + 1)
+        )
+        return isinstance(result, CursorResult) and result.rowcount == 1
+
+    async def mark_used(self, code_id: int, now: datetime) -> bool:
+        """Uses the code up in a single statement; False when it already was."""
+        result = await self.session.execute(
+            update(EmailCode)
+            .where(EmailCode.id == code_id, EmailCode.used_at.is_(None))
+            .values(used_at=now)
+        )
+        return isinstance(result, CursorResult) and result.rowcount == 1
+
+    async def delete_all_for(self, user_id: int) -> None:
+        """Forgets every code of the user, so none sent before now still works."""
+        await self.session.execute(delete(EmailCode).where(EmailCode.user_id == user_id))

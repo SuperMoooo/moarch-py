@@ -27,10 +27,25 @@ They match the Flutter moarch's REST auth client, under `/api/v1/auth`:
 | --- | --- | --- |
 | `POST /register` | `{email, password}` | 201 `{access_token, refresh_token}` |
 | `POST /login` | `{email, password}` | 200 tokens, 401 wrong email or password |
-| `POST /logout` | `{refresh_token}` | 204 |
-| `GET /me` | | `{id, email, name, email_verified}` |
+| `POST /logout` | | 204, this session ends |
+| `POST /logout/all` | | 204, every session ends |
+| `GET /me` | | `{id, email, name, email_verified, has_password}` |
+| `PATCH /me` | `{name}` | the user, renamed |
 | `DELETE /me` | | 204, the account and all it owns are deleted |
-| `POST /device-token` | `{token}` | 204, the device can get pushes |
+| `POST /password/change` | `{current_password, new_password}` | 204, the other devices are signed out; 400 `wrong_password`, 409 `no_password` |
+| `POST /device-token` | `{token}` | 204, the device gets pushes until it signs out |
+
+`has_password` is false for someone who only ever used Google or Apple. A
+password reset gives them one.
+
+## Sessions
+
+Every sign-in is a session, and its access token carries the session's ID. What
+a sign-in leaves behind (refresh tokens, the device's push token, its restore
+key) is kept under that ID and goes when the session ends. A new kind joins by
+implementing `SessionBound` (`modules/users/parts.py`) and being added in
+`build_auth_parts`. Access tokens themselves are not revoked: they run out
+within `ACCESS_TOKEN_MINUTES`.
 
 ## Access tokens
 

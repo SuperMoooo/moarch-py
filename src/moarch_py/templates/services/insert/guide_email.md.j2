@@ -7,3 +7,17 @@ anything not urgent, send it from a background task instead. Locally
 http://localhost:8025. In production set `SMTP_HOST`, `SMTP_PORT`,
 `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_START_TLS` and `EMAIL_FROM`. Tests
 read what was sent from the `outbox` fixture.
+
+**How emails look.** `app/emails/` holds each email as Jinja, once as
+`<name>.html` and once as `<name>.txt` for mail apps that show no HTML.
+`layout.html` is the frame they share (`EMAIL_BRAND_COLOR`, `APP_NAME`) and
+`parts.html` the code box and the button. Mail apps ignore stylesheets, so
+styles are inline. To send one of your own, copy `example.html` and
+`example.txt`, then:
+
+```python
+email = render_email("welcome", to=user.email, subject="Welcome", settings=settings, name="Ana")
+await sender.send(email)
+```
+
+Values are escaped in the HTML version.

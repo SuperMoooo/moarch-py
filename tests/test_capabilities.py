@@ -161,7 +161,20 @@ def test_flat_sign_in_code_never_gets_files_it_cannot_import(
 
     output = _moarch("create", *command, "--no-install", expected_exit=1)
 
-    assert "as before 2.0.0" in output
+    assert "from before moarch-py 2.1" in output
+    assert _python_files(project) == before
+
+
+def test_sign_in_code_without_sessions_never_gets_files_it_cannot_import(project: Path) -> None:
+    _moarch("create", "auth", "--no-install")
+    # As 2.0.x wrote it: capability folders, and no account/.
+    for path in (project / "app/modules/users/account").iterdir():
+        path.unlink()
+    before = _python_files(project)
+
+    output = _moarch("create", "service", "email", "--no-install", expected_exit=1)
+
+    assert "from before moarch-py 2.1" in output
     assert _python_files(project) == before
 
 

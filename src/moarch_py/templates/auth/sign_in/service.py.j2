@@ -1,3 +1,5 @@
+import uuid
+
 from fastapi import status
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -95,18 +97,22 @@ class AuthService:
         await self.session.commit()
 
     async def issue_tokens(self, user: User) -> TokenPair:
-        """An access token, and a refresh token when the project has them. Does not commit."""
+        """A new session: an access token, and a refresh token when the project has them.
+
+        Does not commit.
+        """
+        session_id = str(uuid.uuid4())
         refresh_token: str | None = None
         if self.parts.refresh_tokens is not None:
-            refresh_token = await self.parts.refresh_tokens.issue(user.id)
+            refresh_token = await self.parts.refresh_tokens.issue(user.id, session_id)
         return TokenPair(
-            access_token=create_access_token(user.id, self.settings), refresh_token=refresh_token
+            access_token=create_access_token(user.id, session_id, self.settings),
+            refresh_token=refresh_token,
         )
 
-    async def logout(self, user: User, refresh_token: str | None) -> None:
+    async def logout(self, user: User, session_id: str) -> None:
         """Ends this session. The access token stays valid until it expires (minutes)."""
-        if refresh_token is not None and self.parts.refresh_tokens is not None:
-            await self.parts.refresh_tokens.revoke_family_of(refresh_token)
+        await self.parts.end_session(session_id)
         await self.parts.record(AuthEvent.SIGNED_OUT, user.id)
         await self.session.commit()
 
@@ -116,12 +122,15 @@ class AuthService:
         await self.users.delete(user)
         await self.session.commit()
 
-    async def save_device_token(self, user: User, token: str) -> None:
-        """Registers a device for pushes; a token another user had moves to this one."""
+    async def save_device_token(self, user: User, token: str, session_id: str) -> None:
+        """Registers a device for pushes until [session_id] ends; a known token moves to it."""
         device = await self.device_tokens.find_by_token(token)
         if device is None:
-            await self.device_tokens.add(DeviceToken(user_id=user.id, token=token))
-        elif device.user_id != user.id:
+            await self.device_tokens.add(
+                DeviceToken(user_id=user.id, token=token, session_id=session_id)
+            )
+        else:
             device.user_id = user.id
+            device.session_id = session_id
             await self.device_tokens.save(device)
         await self.session.commit()

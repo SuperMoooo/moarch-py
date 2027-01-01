@@ -158,6 +158,11 @@ CHECKLISTS: tuple[Checklist, ...] = (
             ),
             ChecklistOption("auth_google", "Google sign-in (ID token)", needs=("auth",)),
             ChecklistOption("auth_apple", "Apple sign-in (ID token)", needs=("auth",)),
+            ChecklistOption(
+                "auth_zero_tap",
+                "Zero-tap sign-in on a new Android phone (restore keys)",
+                needs=("auth", "auth_refresh"),
+            ),
         ),
         lead="auth",
     ),
@@ -189,6 +194,9 @@ CHECKLISTS: tuple[Checklist, ...] = (
             ChecklistOption("push", "Push notifications (FCM)", needs=("auth",)),
             ChecklistOption("moderation", "Report & block (store rules)", needs=("auth",)),
             ChecklistOption("purchases", "Purchases (store receipts verified)", needs=("auth",)),
+            ChecklistOption(
+                "remote_config", "Remote config (maintenance, app version, flags, app info)"
+            ),
         ),
     ),
     # Request IDs and structured logs are in every project; these send its
@@ -263,6 +271,7 @@ class ProjectOptions:
     auth_refresh: bool = False
     auth_google: bool = False
     auth_apple: bool = False
+    auth_zero_tap: bool = False
     # ── Security ──
     rate_limit: bool = False
     audit_log: bool = False
@@ -281,6 +290,7 @@ class ProjectOptions:
     push: bool = False
     moderation: bool = False
     purchases: bool = False
+    remote_config: bool = False
     # ── Observability ──
     tracing: bool = False
     sentry: bool = False
@@ -367,6 +377,7 @@ class ProjectOptions:
             or self.push
             or self.moderation
             or self.purchases
+            or self.remote_config
         )
 
     @property

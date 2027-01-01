@@ -82,6 +82,26 @@ Signing in with a Google or Apple account, where the client proves the account
 and the backend issues its own tokens.
 _Avoid_: OAuth login, SSO, third-party auth
 
+**Session**:
+One sign-in on one device, from signing in until it ends by signing out, a
+password change or reset, or a misused refresh token.
+_Avoid_: Login, family, device
+
+**Zero-tap sign-in**:
+An app opening already signed in on the user's new Android phone, with nothing
+to tap or type.
+_Avoid_: Auto login, silent sign-in, session transfer
+
+**Restore key**:
+The key pair Android keeps for one app and copies to the user's next phone,
+which proves to the backend who was signed in.
+_Avoid_: Passkey, restore token, backup key
+
+**Emailed code**:
+A single-use code of a few digits sent to an address, which the user enters in the app to
+verify it, move their account to it or reset their password.
+_Avoid_: OTP, magic link, token
+
 **Linked identity**:
 One Google or Apple account attached to a user, known by the provider's own ID
 for that account; a user can have several.
@@ -114,6 +134,37 @@ _Avoid_: License, subscription, unlock
 **Verified user**:
 A user who has proved they own their email address.
 _Avoid_: Confirmed, active, activated user
+
+## Remote config
+
+**Remote config**:
+What an app reads from the backend when it starts, and its owner changes
+without a release: maintenance, app version, flags and app info.
+_Avoid_: App config, settings
+
+**Maintenance**:
+A state in which apps show a message in place of their screens while the
+backend keeps answering.
+_Avoid_: Downtime, offline mode
+
+**App info**:
+An app's public details: who publishes it, who to write to, and where its
+legal pages and store pages are.
+_Avoid_: App config, constants, metadata
+
+**Minimum version**:
+The oldest version of an app its backend still accepts. An older one stops
+until it is updated.
+_Avoid_: Required version, force update
+
+**Latest version**:
+The newest version in the stores, which an older app suggests and never
+requires.
+_Avoid_: Soft minimum, recommended version
+
+**Feature flag**:
+A named switch or value the backend hands to apps to change what they do.
+_Avoid_: Toggle, setting
 
 ## Background and realtime
 

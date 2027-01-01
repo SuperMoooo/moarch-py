@@ -1,0 +1,9 @@
+{% raw %}
+{% extends "layout.html" %}
+{% block preview %}Your account has a new email address.{% endblock %}
+{% block content %}
+<p style="margin: 0 0 16px;">Your account now uses <strong>{{ new_email }}</strong>. This address no longer signs in.</p>
+<p style="margin: 0;">If you did not change it, someone else may have your password. Contact us right away.</p>
+{% endblock %}
+{% block reason %}You got this because this was the address of your {{ app_name }} account.{% endblock %}
+{% endraw %}

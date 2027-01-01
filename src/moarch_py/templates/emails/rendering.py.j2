@@ -1,0 +1,35 @@
+from functools import cache
+
+from jinja2 import Environment, PackageLoader, StrictUndefined, select_autoescape
+
+from app.core.config import Settings
+from app.services.email import OutgoingEmail
+
+
+@cache
+def _templates() -> Environment:
+    return Environment(
+        loader=PackageLoader("app", "emails"),
+        autoescape=select_autoescape(["html"]),
+        undefined=StrictUndefined,
+        trim_blocks=True,
+        lstrip_blocks=True,
+    )
+
+
+def render_email(
+    template: str, *, to: str, subject: str, settings: Settings, **values: str | None
+) -> OutgoingEmail:
+    """The email `app/emails/<template>.html` and `.txt` make of [values]."""
+    context = {
+        "app_name": settings.app_name,
+        "brand_color": settings.email_brand_color,
+        "subject": subject,
+        **values,
+    }
+    return OutgoingEmail(
+        to=to,
+        subject=subject,
+        text=_templates().get_template(f"{template}.txt").render(context),
+        html=_templates().get_template(f"{template}.html").render(context),
+    )

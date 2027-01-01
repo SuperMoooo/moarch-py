@@ -28,14 +28,16 @@ def realtime_app(monkeypatch: pytest.MonkeyPatch) -> FastAPI:
 
 
 def test_a_message_for_the_user_reaches_their_connection(realtime_app: FastAPI) -> None:
+    order: dict[str, object] = {"order_id": 42}
     with TestClient(realtime_app) as client, client.websocket_connect(URL) as websocket:
         websocket.send_json({"type": "auth", "access_token": "good-token"})
         assert websocket.receive_json()["event"] == "connected"
 
+        assert client.portal is not None
         broadcaster = Broadcaster(realtime_app.state.redis)
-        client.portal.call(broadcaster.publish, user_topic(7), "order.shipped", {"order_id": 42})
+        client.portal.call(broadcaster.publish, user_topic(7), "order.shipped", order)
 
-        assert websocket.receive_json() == {"event": "order.shipped", "data": {"order_id": 42}}
+        assert websocket.receive_json() == {"event": "order.shipped", "data": order}
 
 
 def test_a_client_that_does_not_authenticate_is_closed(realtime_app: FastAPI) -> None:

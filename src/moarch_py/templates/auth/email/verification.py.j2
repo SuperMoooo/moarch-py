@@ -1,11 +1,15 @@
 import hashlib
+import hmac
 import logging
 import secrets
 from datetime import UTC, datetime, timedelta
 
+from fastapi import status
+
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.db.base import as_utc
+from app.emails.rendering import render_email
 from app.modules.users.models import EmailCode, User
 from app.modules.users.repository import EmailCodeRepository
 from app.services.email import EmailSender, OutgoingEmail
@@ -13,9 +17,12 @@ from app.services.email import EmailSender, OutgoingEmail
 logger = logging.getLogger(__name__)
 
 VERIFY_EMAIL = "verify_email"
+CHANGE_EMAIL = "change_email"
 RESET_PASSWORD = "reset_password"
 
-_CODE_LIFETIMES = {VERIFY_EMAIL: timedelta(days=2), RESET_PASSWORD: timedelta(hours=1)}
+_CODE_LIFETIME = timedelta(minutes=15)
+_MAX_ATTEMPTS = 5
+_MAX_CODES_PER_HOUR = 5
 
 
 class InvalidEmailCodeError(AppError):
@@ -24,41 +31,72 @@ class InvalidEmailCodeError(AppError):
     code = "invalid_code"
 
     def __init__(self) -> None:
-        super().__init__("This link has expired or was already used. Ask for a new one.")
+        super().__init__("This code is wrong, has expired or was already used. Ask for a new one.")
 
 
-def _hash(code: str) -> str:
-    return hashlib.sha256(code.encode()).hexdigest()
+class TooManyEmailCodesError(AppError):
+    """The user asked for too many codes in the last hour."""
+
+    status_code = status.HTTP_429_TOO_MANY_REQUESTS
+    code = "too_many_codes"
+
+    def __init__(self) -> None:
+        super().__init__("Too many codes were sent. Try again in an hour.")
 
 
 class EmailCodes:
-    """Issues and consumes single-use emailed codes. Never commits."""
+    """Issues and checks the emailed codes, `EMAIL_CODE_LENGTH` digits each.
 
-    def __init__(self, repository: EmailCodeRepository) -> None:
+    So few digits can be guessed, so a code belongs to one user, allows a few tries and is
+    replaced by the next one sent, and only a few are sent per hour.
+    """
+
+    def __init__(self, repository: EmailCodeRepository, settings: Settings) -> None:
         self.repository = repository
+        self.settings = settings
 
-    async def issue(self, user_id: int, purpose: str) -> str:
-        """A new code; only its hash is stored."""
-        code = secrets.token_urlsafe(24)
+    async def issue(self, user_id: int, purpose: str, address: str) -> str:
+        """A new code for [address], replacing the last one. Does not commit."""
+        now = datetime.now(UTC)
+        an_hour_ago = now - timedelta(hours=1)
+        sent_lately = await self.repository.count_expiring_after(
+            user_id, purpose, an_hour_ago + _CODE_LIFETIME
+        )
+        if sent_lately >= _MAX_CODES_PER_HOUR:
+            raise TooManyEmailCodesError
+        length = self.settings.email_code_length
+        code = f"{secrets.randbelow(10**length):0{length}}"
         await self.repository.add(
             EmailCode(
                 user_id=user_id,
                 purpose=purpose,
-                code_hash=_hash(code),
-                expires_at=datetime.now(UTC) + _CODE_LIFETIMES[purpose],
+                address=address,
+                code_hash=self._hash(user_id, purpose, code),
+                expires_at=now + _CODE_LIFETIME,
             )
         )
         return code
 
-    async def consume(self, purpose: str, code: str) -> int:
-        """Marks [code] used and returns its user's id; InvalidEmailCodeError if it cannot be."""
-        stored = await self.repository.find(purpose, _hash(code))
+    async def consume(self, user_id: int, purpose: str, code: str) -> EmailCode:
+        """Uses up the user's [code]; InvalidEmailCodeError if it is not the one they were sent."""
+        stored = await self.repository.find_newest(user_id, purpose)
         now = datetime.now(UTC)
-        if stored is None or stored.used_at is not None or as_utc(stored.expires_at) <= now:
+        if stored is None or as_utc(stored.expires_at) <= now:
             raise InvalidEmailCodeError
-        stored.used_at = now
-        await self.repository.save(stored)
-        return stored.user_id
+        if not await self.repository.take_attempt(stored.id, _MAX_ATTEMPTS):
+            raise InvalidEmailCodeError
+        # Committed before the check, or a wrong code would not be counted.
+        await self.repository.session.commit()
+        if not hmac.compare_digest(stored.code_hash, self._hash(user_id, purpose, code)):
+            raise InvalidEmailCodeError
+        if not await self.repository.mark_used(stored.id, now):
+            raise InvalidEmailCodeError
+        return stored
+
+    def _hash(self, user_id: int, purpose: str, code: str) -> str:
+        """Keyed: a plain hash of a few digits is undone by trying them all."""
+        message = f"{user_id}:{purpose}:{code}".encode()
+        return hmac.new(self.settings.jwt_secret.encode(), message, hashlib.sha256).hexdigest()
 
 
 async def send_quietly(sender: EmailSender, email: OutgoingEmail) -> None:
@@ -70,7 +108,7 @@ async def send_quietly(sender: EmailSender, email: OutgoingEmail) -> None:
 
 
 class EmailVerification:
-    """Sends the "confirm your address" email (`AuthParts.verification`)."""
+    """Sends the code that confirms a user's address (`AuthParts.verification`)."""
 
     def __init__(
         self, repository: EmailCodeRepository, settings: Settings, sender: EmailSender
@@ -80,14 +118,13 @@ class EmailVerification:
         self.sender = sender
 
     async def send_verification(self, user: User) -> None:
-        """Stores a fresh code and emails the link that carries it. Does not commit."""
-        code = await EmailCodes(self.repository).issue(user.id, VERIFY_EMAIL)
-        link = f"{self.settings.email_verification_url}?code={code}"
-        await send_quietly(
-            self.sender,
-            OutgoingEmail(
-                to=user.email,
-                subject="Confirm your email address",
-                text=f"Confirm this address is yours:\n\n{link}\n\nIt works once, for 2 days.",
-            ),
+        """Stores a fresh code and emails it. Does not commit."""
+        code = await EmailCodes(self.repository, self.settings).issue(user.id, VERIFY_EMAIL, user.email)
+        email = render_email(
+            "verify_email",
+            to=user.email,
+            subject="Confirm your email address",
+            settings=self.settings,
+            code=code,
         )
+        await send_quietly(self.sender, email)

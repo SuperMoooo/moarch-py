@@ -1,0 +1,24 @@
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.modules.remote_config.models import RemoteConfigDocument
+
+
+class RemoteConfigRepository:
+    """Reads and writes the remote_config table, by document name."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+
+    async def read(self, name: str) -> dict[str, object]:
+        """The document's content; empty until it is first written."""
+        document = await self.session.get(RemoteConfigDocument, name)
+        return document.content if document is not None else {}
+
+    async def write(self, name: str, content: dict[str, object]) -> None:
+        """Replaces the document's content."""
+        document = await self.session.get(RemoteConfigDocument, name)
+        if document is None:
+            self.session.add(RemoteConfigDocument(name=name, content=content))
+        else:
+            document.content = content
+        await self.session.flush()

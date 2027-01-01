@@ -1,0 +1,16 @@
+from app.core.config import Settings
+from app.emails.rendering import render_email
+from app.services.email import build_message
+
+
+def test_an_email_has_a_text_and_an_html_version() -> None:
+    settings = Settings(app_name="Shop & Co", email_brand_color="#0f766e")
+
+    email = render_email("example", to="ida@example.com", subject="Hello", settings=settings)
+
+    assert "Shop & Co" in email.text
+    assert email.html is not None
+    assert "Shop &amp; Co" in email.html
+    assert "#0f766e" in email.html
+    message = build_message(email, "App <a@example.com>")
+    assert message.get_content_type() == "multipart/alternative"

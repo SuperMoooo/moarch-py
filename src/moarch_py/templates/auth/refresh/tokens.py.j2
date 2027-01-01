@@ -1,6 +1,6 @@
 import hashlib
 import secrets
-import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from fastapi import status
@@ -29,9 +29,19 @@ class RefreshTokenRejectedError(AppError):
 class RefreshTokenReusedError(RefreshTokenRejectedError):
     """A refresh token came back after it was already traded: a copy of it exists."""
 
-    def __init__(self, user_id: int) -> None:
+    def __init__(self, user_id: int, session_id: str) -> None:
         super().__init__()
         self.user_id = user_id
+        self.session_id = session_id
+
+
+@dataclass(frozen=True)
+class RotatedToken:
+    """The next refresh token of a session."""
+
+    user_id: int
+    session_id: str
+    refresh_token: str
 
 
 def hash_token(token: str) -> str:
@@ -40,47 +50,51 @@ def hash_token(token: str) -> str:
 
 
 class RefreshTokens:
-    """Issues, rotates and revokes refresh tokens (`AuthParts.refresh_tokens`). Never commits."""
+    """Issues, rotates and revokes refresh tokens (`AuthParts.refresh_tokens`). Never commits.
+
+    A session's tokens are one family, whose ID is the session's.
+    """
 
     def __init__(self, repository: RefreshTokenRepository, settings: Settings) -> None:
         self.repository = repository
         self.settings = settings
 
-    async def issue(self, user_id: int, family_id: str | None = None) -> str:
-        """A new token: the first of a new sign-in, or the next one of [family_id]."""
+    async def issue(self, user_id: int, session_id: str) -> str:
+        """The first token of a new session, or its next one."""
         token = secrets.token_urlsafe(32)
         await self.repository.add(
             RefreshToken(
                 user_id=user_id,
-                family_id=family_id or str(uuid.uuid4()),
+                family_id=session_id,
                 token_hash=hash_token(token),
                 expires_at=datetime.now(UTC) + timedelta(days=self.settings.refresh_token_days),
             )
         )
         return token
 
-    async def rotate(self, token: str) -> tuple[int, str]:
-        """Trades [token] for the next one of its family: (user id, new token)."""
+    async def rotate(self, token: str) -> RotatedToken:
+        """Trades [token] for the next one of its session."""
         stored = await self.repository.find_by_hash(hash_token(token))
         now = datetime.now(UTC)
         if stored is None or stored.revoked_at is not None or as_utc(stored.expires_at) <= now:
             raise RefreshTokenRejectedError
         if stored.used_at is not None:
-            await self.repository.revoke_family(stored.family_id, now)
-            raise RefreshTokenReusedError(stored.user_id)
+            raise RefreshTokenReusedError(stored.user_id, stored.family_id)
         stored.used_at = now
         await self.repository.save(stored)
-        return stored.user_id, await self.issue(stored.user_id, stored.family_id)
+        return RotatedToken(
+            user_id=stored.user_id,
+            session_id=stored.family_id,
+            refresh_token=await self.issue(stored.user_id, stored.family_id),
+        )
 
-    async def revoke_family_of(self, token: str) -> None:
-        """Ends the sign-in [token] belongs to; an unknown token is ignored."""
-        stored = await self.repository.find_by_hash(hash_token(token))
-        if stored is not None:
-            await self.repository.revoke_family(stored.family_id, datetime.now(UTC))
+    async def end_session(self, session_id: str) -> None:
+        """Revokes every token of one sign-in."""
+        await self.repository.revoke_family(session_id, datetime.now(UTC))
 
-    async def revoke_all_for(self, user_id: int) -> None:
-        """Ends every sign-in of the user."""
-        await self.repository.revoke_all_for_user(user_id, datetime.now(UTC))
+    async def end_all_sessions(self, user_id: int, *, keep: str | None = None) -> None:
+        """Revokes the tokens of every sign-in of the user, except [keep]."""
+        await self.repository.revoke_all_for_user(user_id, datetime.now(UTC), except_family=keep)
 
 
 class RefreshService:
@@ -101,15 +115,17 @@ class RefreshService:
     async def refresh(self, token: str) -> TokenPair:
         """A new access token and the next refresh token; commits."""
         try:
-            user_id, refresh_token = await self.refresh_tokens.rotate(token)
+            rotated = await self.refresh_tokens.rotate(token)
         except RefreshTokenReusedError as reuse:
+            await self.parts.end_session(reuse.session_id)
             await self.parts.record(AuthEvent.REFRESH_TOKEN_REUSED, reuse.user_id)
-            # Committed before failing, or the revoked family would come back.
+            # Committed before failing, or the ended session would come back.
             await self.session.commit()
             raise
         await self.session.commit()
         return TokenPair(
-            access_token=create_access_token(user_id, self.settings), refresh_token=refresh_token
+            access_token=create_access_token(rotated.user_id, rotated.session_id, self.settings),
+            refresh_token=rotated.refresh_token,
         )
 
 

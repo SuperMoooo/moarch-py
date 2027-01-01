@@ -206,12 +206,20 @@ def test_create_names_map_to_options() -> None:
 
 def test_auth_matches_the_flutter_client_paths(tmp_path: Path) -> None:
     files = plan_project(
-        tmp_path, _options({"auth", "auth_refresh", "auth_apple", "email"}), uv_version=None
+        tmp_path, _options({"auth_zero_tap", "auth_google", "auth_apple", "email"}), uv_version=None
     )[0].files
     users = "app/modules/users"
     routes = "".join(
         files[f"{users}/{name}"]
-        for name in ("sign_in/router.py", "refresh/router.py", "social/apple.py", "email/router.py")
+        for name in (
+            "sign_in/router.py",
+            "account/router.py",
+            "refresh/router.py",
+            "social/apple.py",
+            "social/google.py",
+            "email/router.py",
+            "restore_key/router.py",
+        )
     )
 
     for path in (
@@ -224,10 +232,48 @@ def test_auth_matches_the_flutter_client_paths(tmp_path: Path) -> None:
         "/apple",
         "/password/forgot",
         "/password/reset",
+        "/password/change",
+        "/email/verify",
         "/email/resend",
+        "/email/change",
+        "/email/change/confirm",
+        "/logout/all",
+        "/google",
+        "/restore-key/options",
+        "/restore-key",
+        "/restore/options",
+        "/restore",
     ):
         assert f'"{path}"' in routes, path
     assert 'prefix="/auth"' in files[f"{users}/router.py"]
+
+
+def test_remote_config_matches_the_flutter_client_paths(tmp_path: Path) -> None:
+    files = plan_project(tmp_path, _options({"remote_config"}), uv_version=None)[0].files
+    router = files["app/modules/remote_config/router.py"]
+
+    assert 'prefix="/config"' in router
+    for path in ("/maintenance", "/app-version", "/flags", "/app-info"):
+        assert f'"{path}"' in router, path
+    assert "include_router(remote_config_router)" in files["app/api/v1/router.py"]
+    assert "app/modules/users/models.py" not in files
+
+
+def test_auth_emails_come_with_email_and_keep_their_own_jinja(tmp_path: Path) -> None:
+    without_auth = plan_project(tmp_path, _options({"email"}), uv_version=None)[0].files
+    with_auth = plan_project(tmp_path, _options({"email", "auth"}), uv_version=None)[0].files
+
+    assert "{% block content %}" in without_auth["app/emails/layout.html"]
+    assert "app/emails/reset_password.html" not in without_auth
+    for name in ("verify_email", "change_email", "email_changed", "reset_password"):
+        assert '{% extends "layout.html" %}' in with_auth[f"app/emails/{name}.html"]
+        assert f"app/emails/{name}.txt" in with_auth
+    assert "{{ code }}" in with_auth["app/emails/reset_password.txt"]
+
+
+@pytest.mark.parametrize("preset", PRESETS, ids=lambda preset: preset.slug)
+def test_every_preset_ticks_what_any_mobile_app_needs(preset: InitPreset) -> None:
+    assert {"remote_config", "auth_zero_tap"} <= preset.ticked
 
 
 def test_every_project_gets_request_ids_and_a_log_format(tmp_path: Path) -> None:

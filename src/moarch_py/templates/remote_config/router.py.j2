@@ -1,0 +1,50 @@
+from typing import Annotated
+
+from fastapi import APIRouter, Depends
+
+from app.db.session import SessionDep
+from app.modules.remote_config.repository import RemoteConfigRepository
+from app.modules.remote_config.schemas import (
+    AppInfo,
+    AppVersion,
+    DocumentName,
+    Flags,
+    Maintenance,
+)
+from app.modules.remote_config.service import RemoteConfigService
+
+
+def get_remote_config_service(session: SessionDep) -> RemoteConfigService:
+    """The remote config service on this request's session."""
+    return RemoteConfigService(session, RemoteConfigRepository(session))
+
+
+RemoteConfigServiceDep = Annotated[RemoteConfigService, Depends(get_remote_config_service)]
+
+# Public: apps read these before anyone has signed in.
+router = APIRouter(prefix="/config", tags=["Config"])
+
+
+@router.get("/maintenance", response_model_exclude_none=True)
+async def read_maintenance(service: RemoteConfigServiceDep) -> Maintenance:
+    """Whether apps should show the maintenance screen."""
+    return Maintenance.model_validate(await service.read(DocumentName.MAINTENANCE))
+
+
+# Without the nulls: the app lays a platform's values over the shared ones.
+@router.get("/app-version", response_model_exclude_none=True)
+async def read_app_version(service: RemoteConfigServiceDep) -> AppVersion:
+    """The oldest version apps may run, and the newest one out."""
+    return AppVersion.model_validate(await service.read(DocumentName.APP_VERSION))
+
+
+@router.get("/flags")
+async def read_flags(service: RemoteConfigServiceDep) -> Flags:
+    """The feature flags. Never put a secret here."""
+    return Flags.model_validate(await service.read(DocumentName.FLAGS))
+
+
+@router.get("/app-info", response_model_exclude_none=True)
+async def read_app_info(service: RemoteConfigServiceDep) -> AppInfo:
+    """The app's public details, over the ones it was built with."""
+    return AppInfo.model_validate(await service.read(DocumentName.APP_INFO))

@@ -1,0 +1,45 @@
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import Settings
+from app.modules.users.account.password_confirmation import confirm_password
+from app.modules.users.models import User
+from app.modules.users.parts import AuthEvent, AuthParts
+from app.modules.users.repository import UserRepository
+from app.modules.users.sign_in.passwords import check_password_policy, hash_password
+
+
+class AccountService:
+    """What a signed-in user changes about their own account. Each method commits."""
+
+    def __init__(
+        self, session: AsyncSession, users: UserRepository, settings: Settings, parts: AuthParts
+    ) -> None:
+        self.session = session
+        self.users = users
+        self.settings = settings
+        self.parts = parts
+
+    async def rename(self, user: User, name: str) -> User:
+        """Changes the name others see."""
+        user.name = name
+        await self.users.save(user)
+        await self.session.commit()
+        return user
+
+    async def change_password(
+        self, user: User, current: str, new: str, *, client: str, session_id: str
+    ) -> None:
+        """Sets a new password and ends every other session of the user."""
+        await confirm_password(user, current, client, session=self.session, parts=self.parts)
+        check_password_policy(new, self.settings)
+        user.password_hash = await hash_password(new)
+        await self.users.save(user)
+        await self.parts.end_all_sessions(user.id, keep=session_id)
+        await self.parts.record(AuthEvent.PASSWORD_CHANGED, user.id)
+        await self.session.commit()
+
+    async def sign_out_everywhere(self, user: User) -> None:
+        """Ends every session, this one too. Access tokens last until they expire (minutes)."""
+        await self.parts.end_all_sessions(user.id)
+        await self.parts.record(AuthEvent.SIGNED_OUT_EVERYWHERE, user.id)
+        await self.session.commit()

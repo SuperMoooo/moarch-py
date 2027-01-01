@@ -1,0 +1,11 @@
+{% raw %}
+{% extends "layout.html" %}
+{% from "parts.html" import code_box %}
+{% block preview %}Your code to confirm your new address.{% endblock %}
+{% block content %}
+<p style="margin: 0 0 16px;">Enter this code in the app to use this address for your account:</p>
+{{ code_box(code) }}
+<p style="margin: 0;">It works once, for 15 minutes. Until then your account keeps its old address.</p>
+{% endblock %}
+{% block reason %}You got this because someone asked to move a {{ app_name }} account to this address. If it was not you, ignore it.{% endblock %}
+{% endraw %}

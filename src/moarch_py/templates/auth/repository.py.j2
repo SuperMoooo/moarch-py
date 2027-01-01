@@ -19,7 +19,7 @@ class UserRepository(BaseRepository[User]):
 
 
 class DeviceTokenRepository(BaseRepository[DeviceToken]):
-    """Reads and writes the push tokens of users' devices."""
+    """Reads and writes the push tokens of users' devices (a `SessionBound` part)."""
 
     model = DeviceToken
 
@@ -35,6 +35,17 @@ class DeviceTokenRepository(BaseRepository[DeviceToken]):
     async def remove(self, token: str) -> None:
         """Forgets a push token, such as one the push service says is no longer valid."""
         await self.session.execute(delete(DeviceToken).where(DeviceToken.token == token))
+
+    async def end_session(self, session_id: str) -> None:
+        """Forgets the signed-out device, so it gets no more of the user's pushes."""
+        await self.session.execute(delete(DeviceToken).where(DeviceToken.session_id == session_id))
+
+    async def end_all_sessions(self, user_id: int, *, keep: str | None = None) -> None:
+        """Forgets every device of the user, except the one signed in as [keep]."""
+        query = delete(DeviceToken).where(DeviceToken.user_id == user_id)
+        if keep is not None:
+            query = query.where(DeviceToken.session_id != keep)
+        await self.session.execute(query)
 
 
 # moarch:module-repositories

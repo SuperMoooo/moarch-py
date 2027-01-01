@@ -71,6 +71,8 @@ _PROMETHEUS = "docker/prometheus.yaml"
 _USERS = f"{_PKG}/modules/users"
 _USERS_TESTS = "tests/modules/users"
 _AUDIT = f"{_PKG}/modules/audit"
+_EMAILS = f"{_PKG}/emails"
+_REMOTE_CONFIG_MODULE = f"{_PKG}/modules/remote_config"
 
 _REDIS = _on("uses_redis")
 _AUTH = _on("auth")
@@ -79,6 +81,7 @@ _GOOGLE = _on("auth_google")
 _APPLE = _on("auth_apple")
 _SOCIAL = _on("social_sign_in")
 _EMAIL_FLOWS = _on("email_flows")
+_ZERO_TAP = _on("auth_zero_tap")
 _LOCKOUT = _on("lockout")
 _AUDIT_LOG = _on("audit_log")
 _RATE_LIMIT = _on("rate_limit")
@@ -104,6 +107,7 @@ _GOOGLE_API = _on("uses_google_api")
 _INTEGRITY = _on("integrity")
 _MODERATION = _on("moderation")
 _PURCHASES = _on("purchases")
+_REMOTE_CONFIG = _on("remote_config")
 
 _IMPORT = f"from {APP_PACKAGE}"
 
@@ -182,6 +186,48 @@ OPTION_SPECS: tuple[ScaffoldSpec, ...] = (
         "test-passwords",
         f"{_USERS_TESTS}/sign_in/test_passwords.py",
         "auth/sign_in/test_passwords.py.j2",
+        "auth",
+        _AUTH,
+    ),
+    _file(
+        "users-account",
+        f"{_USERS}/account/__init__.py",
+        "auth/init.py.j2",
+        "auth",
+        _AUTH,
+    ),
+    _file(
+        "users-account-schemas",
+        f"{_USERS}/account/schemas.py",
+        "auth/account/schemas.py.j2",
+        "auth",
+        _AUTH,
+    ),
+    _file(
+        "users-account-password-confirmation",
+        f"{_USERS}/account/password_confirmation.py",
+        "auth/account/password_confirmation.py.j2",
+        "auth",
+        _AUTH,
+    ),
+    _file(
+        "users-account-service",
+        f"{_USERS}/account/service.py",
+        "auth/account/service.py.j2",
+        "auth",
+        _AUTH,
+    ),
+    _file(
+        "users-account-router",
+        f"{_USERS}/account/router.py",
+        "auth/account/router.py.j2",
+        "auth",
+        _AUTH,
+    ),
+    _file(
+        "test-account-api",
+        f"{_USERS_TESTS}/account/test_account_api.py",
+        "auth/account/test_account_api.py.j2",
         "auth",
         _AUTH,
     ),
@@ -265,6 +311,91 @@ OPTION_SPECS: tuple[ScaffoldSpec, ...] = (
         "auth/email/test_email_flows.py.j2",
         "auth",
         _EMAIL_FLOWS,
+    ),
+    _file(
+        "email-verify-email-html",
+        f"{_EMAILS}/verify_email.html",
+        "auth/email/verify_email.html.j2",
+        "auth",
+        _EMAIL_FLOWS,
+    ),
+    _file(
+        "email-verify-email-txt",
+        f"{_EMAILS}/verify_email.txt",
+        "auth/email/verify_email.txt.j2",
+        "auth",
+        _EMAIL_FLOWS,
+    ),
+    _file(
+        "email-change-email-html",
+        f"{_EMAILS}/change_email.html",
+        "auth/email/change_email.html.j2",
+        "auth",
+        _EMAIL_FLOWS,
+    ),
+    _file(
+        "email-change-email-txt",
+        f"{_EMAILS}/change_email.txt",
+        "auth/email/change_email.txt.j2",
+        "auth",
+        _EMAIL_FLOWS,
+    ),
+    _file(
+        "email-email-changed-html",
+        f"{_EMAILS}/email_changed.html",
+        "auth/email/email_changed.html.j2",
+        "auth",
+        _EMAIL_FLOWS,
+    ),
+    _file(
+        "email-email-changed-txt",
+        f"{_EMAILS}/email_changed.txt",
+        "auth/email/email_changed.txt.j2",
+        "auth",
+        _EMAIL_FLOWS,
+    ),
+    _file(
+        "email-reset-password-html",
+        f"{_EMAILS}/reset_password.html",
+        "auth/email/reset_password.html.j2",
+        "auth",
+        _EMAIL_FLOWS,
+    ),
+    _file(
+        "email-reset-password-txt",
+        f"{_EMAILS}/reset_password.txt",
+        "auth/email/reset_password.txt.j2",
+        "auth",
+        _EMAIL_FLOWS,
+    ),
+    # ── Zero-tap sign-in: restore keys ──
+    _file(
+        "users-restore-key",
+        f"{_USERS}/restore_key/__init__.py",
+        "auth/init.py.j2",
+        "auth",
+        _ZERO_TAP,
+    ),
+    _file(
+        "users-restore-key-service",
+        f"{_USERS}/restore_key/service.py",
+        "auth/restore_key/service.py.j2",
+        "auth",
+        _ZERO_TAP,
+    ),
+    _file(
+        "users-restore-key-router",
+        f"{_USERS}/restore_key/router.py",
+        "auth/restore_key/router.py.j2",
+        "auth",
+        _ZERO_TAP,
+    ),
+    _file(
+        "test-restore-key",
+        f"{_USERS_TESTS}/restore_key/test_restore_key.py",
+        "auth/restore_key/test_restore_key.py.j2",
+        "auth",
+        _ZERO_TAP,
     ),
     # ── Lockout ──
     _file(
@@ -429,6 +560,55 @@ OPTION_SPECS: tuple[ScaffoldSpec, ...] = (
     _file("services", f"{_PKG}/services/__init__.py", "services/init.py.j2", "services", _SERVICES),
     _file("email", f"{_PKG}/services/email.py", "services/email.py.j2", "services", _EMAIL),
     _file("test-email", "tests/test_email.py", "services/test_email.py.j2", "services", _EMAIL),
+    _file(
+        "emails",
+        f"{_EMAILS}/__init__.py",
+        "emails/init.py.j2",
+        "services",
+        _EMAIL,
+    ),
+    _file(
+        "emails-rendering",
+        f"{_EMAILS}/rendering.py",
+        "emails/rendering.py.j2",
+        "services",
+        _EMAIL,
+    ),
+    _file(
+        "emails-layout-html",
+        f"{_EMAILS}/layout.html",
+        "emails/layout.html.j2",
+        "services",
+        _EMAIL,
+    ),
+    _file(
+        "emails-parts-html",
+        f"{_EMAILS}/parts.html",
+        "emails/parts.html.j2",
+        "services",
+        _EMAIL,
+    ),
+    _file(
+        "emails-example-html",
+        f"{_EMAILS}/example.html",
+        "emails/example.html.j2",
+        "services",
+        _EMAIL,
+    ),
+    _file(
+        "emails-example-txt",
+        f"{_EMAILS}/example.txt",
+        "emails/example.txt.j2",
+        "services",
+        _EMAIL,
+    ),
+    _file(
+        "test-emails-rendering",
+        "tests/test_email_rendering.py",
+        "emails/test_rendering.py.j2",
+        "services",
+        _EMAIL,
+    ),
     _file("cache", f"{_PKG}/services/cache.py", "services/cache.py.j2", "services", _CACHE),
     _file("test-cache", "tests/test_cache.py", "services/test_cache.py.j2", "services", _CACHE),
     _file("storage", f"{_PKG}/services/storage.py", "services/storage.py.j2", "services", _STORAGE),
@@ -704,6 +884,70 @@ OPTION_SPECS: tuple[ScaffoldSpec, ...] = (
         "services",
         _PURCHASES,
     ),
+    # ── Remote config: maintenance, app version, flags, app info ──
+    _file(
+        "remote-config",
+        f"{_REMOTE_CONFIG_MODULE}/__init__.py",
+        "remote_config/init.py.j2",
+        "services",
+        _REMOTE_CONFIG,
+    ),
+    _file(
+        "remote-config-public",
+        f"{_REMOTE_CONFIG_MODULE}/public.py",
+        "remote_config/public.py.j2",
+        "services",
+        _REMOTE_CONFIG,
+    ),
+    _file(
+        "remote-config-models",
+        f"{_REMOTE_CONFIG_MODULE}/models.py",
+        "remote_config/models.py.j2",
+        "services",
+        _REMOTE_CONFIG,
+    ),
+    _file(
+        "remote-config-schemas",
+        f"{_REMOTE_CONFIG_MODULE}/schemas.py",
+        "remote_config/schemas.py.j2",
+        "services",
+        _REMOTE_CONFIG,
+    ),
+    _file(
+        "remote-config-repository",
+        f"{_REMOTE_CONFIG_MODULE}/repository.py",
+        "remote_config/repository.py.j2",
+        "services",
+        _REMOTE_CONFIG,
+    ),
+    _file(
+        "remote-config-service",
+        f"{_REMOTE_CONFIG_MODULE}/service.py",
+        "remote_config/service.py.j2",
+        "services",
+        _REMOTE_CONFIG,
+    ),
+    _file(
+        "remote-config-router",
+        f"{_REMOTE_CONFIG_MODULE}/router.py",
+        "remote_config/router.py.j2",
+        "services",
+        _REMOTE_CONFIG,
+    ),
+    _file(
+        "remote-config-edit",
+        f"{_REMOTE_CONFIG_MODULE}/edit.py",
+        "remote_config/edit.py.j2",
+        "services",
+        _REMOTE_CONFIG,
+    ),
+    _file(
+        "test-remote-config",
+        "tests/modules/remote_config/test_remote_config_api.py",
+        "remote_config/test_remote_config_api.py.j2",
+        "services",
+        _REMOTE_CONFIG,
+    ),
 )
 
 
@@ -871,7 +1115,9 @@ def _auth_inserts() -> tuple[AnchorInsert, ...]:
             users_dependencies,
             "auth-parts",
             _REFRESH,
-            text="parts.refresh_tokens = RefreshTokens(RefreshTokenRepository(session), settings)",
+            text="refresh_tokens = RefreshTokens(RefreshTokenRepository(session), settings)\n"
+            "parts.refresh_tokens = refresh_tokens\n"
+            "parts.session_bound.append(refresh_tokens)",
         ),
         _insert(
             "refresh-router-import",
@@ -1044,7 +1290,9 @@ def _auth_inserts() -> tuple[AnchorInsert, ...]:
             users_repository,
             "repository-imports",
             _EMAIL_FLOWS,
-            text=_users_import("models", "EmailCode"),
+            text="from datetime import datetime\n"
+            "from sqlalchemy import CursorResult, func, update\n"
+            + _users_import("models", "EmailCode"),
         ),
         _insert(
             "email-flows-repository",
@@ -1092,6 +1340,13 @@ def _auth_inserts() -> tuple[AnchorInsert, ...]:
             text=_reexport("email.flows", "CurrentVerifiedUser"),
         ),
         _insert(
+            "email-flows-settings-import",
+            _CONFIG,
+            "settings-imports",
+            _EMAIL_FLOWS,
+            text="from pydantic import Field",
+        ),
+        _insert(
             "email-flows-settings",
             _CONFIG,
             "settings",
@@ -1105,6 +1360,106 @@ def _auth_inserts() -> tuple[AnchorInsert, ...]:
             "auth-guide",
             _EMAIL_FLOWS,
             template="auth/insert/guide_email.md.j2",
+        ),
+        # ── zero-tap sign-in ──
+        _insert(
+            "restore-key-model-import",
+            users_models,
+            "model-imports",
+            _ZERO_TAP,
+            text="from sqlalchemy import LargeBinary",
+        ),
+        _insert(
+            "restore-key-model",
+            users_models,
+            "module-models",
+            _ZERO_TAP,
+            template="auth/insert/restore_model.py.j2",
+        ),
+        _insert(
+            "restore-key-registry",
+            _REGISTRY,
+            "models",
+            _ZERO_TAP,
+            text=_users_import("models", "RestoreChallenge, RestoreKey") + "  # noqa: F401",
+        ),
+        _insert(
+            "restore-key-repository-import",
+            users_repository,
+            "repository-imports",
+            _ZERO_TAP,
+            text="from datetime import datetime\nfrom sqlalchemy import CursorResult\n"
+            + _users_import("models", "RestoreChallenge, RestoreKey"),
+        ),
+        _insert(
+            "restore-key-repository",
+            users_repository,
+            "module-repositories",
+            _ZERO_TAP,
+            template="auth/insert/restore_repository.py.j2",
+        ),
+        _insert(
+            "restore-key-dependencies-import",
+            users_dependencies,
+            "parts-imports",
+            _ZERO_TAP,
+            text=_users_import("repository", "RestoreKeyRepository"),
+        ),
+        _insert(
+            "restore-key-dependencies",
+            users_dependencies,
+            "auth-parts",
+            _ZERO_TAP,
+            text="parts.session_bound.append(RestoreKeyRepository(session))",
+        ),
+        _insert(
+            "restore-key-router-import",
+            users_router,
+            "auth-router-imports",
+            _ZERO_TAP,
+            text=_users_import("restore_key.router", "router as restore_key_router"),
+        ),
+        _insert(
+            "restore-key-router",
+            users_router,
+            "auth-routers",
+            _ZERO_TAP,
+            text="router.include_router(restore_key_router)",
+        ),
+        _insert(
+            "restore-key-settings-import",
+            _CONFIG,
+            "settings-imports",
+            _ZERO_TAP,
+            text="import re",
+        ),
+        _insert(
+            "restore-key-settings",
+            _CONFIG,
+            "settings",
+            _ZERO_TAP,
+            template="auth/insert/restore_settings.py.j2",
+        ),
+        _insert(
+            "restore-key-settings-checks",
+            _CONFIG,
+            "settings-checks",
+            _ZERO_TAP,
+            template="auth/insert/restore_settings_checks.py.j2",
+        ),
+        _insert(
+            "restore-key-env",
+            _ENV,
+            "env",
+            _ZERO_TAP,
+            template="auth/insert/restore_env.j2",
+        ),
+        _insert(
+            "restore-key-guide",
+            auth_guide,
+            "auth-guide",
+            _ZERO_TAP,
+            template="auth/insert/guide_restore.md.j2",
         ),
         # ── lockout ──
         _insert(
@@ -1607,7 +1962,7 @@ def _services_inserts() -> tuple[AnchorInsert, ...]:
             "guides",
             _SERVICES,
             text="- [docs/SERVICES.md](docs/SERVICES.md): email, cache, file storage, push, "
-            "report & block, purchases",
+            "report & block, purchases, remote config",
         ),
         # ── email ──
         _insert(
@@ -1798,6 +2153,36 @@ def _services_inserts() -> tuple[AnchorInsert, ...]:
             "services-guide",
             _PURCHASES,
             template="services/insert/guide_purchases.md.j2",
+        ),
+        # ── remote config ──
+        _insert(
+            "remote-config-router-import",
+            _ROUTER,
+            "router-imports",
+            _REMOTE_CONFIG,
+            text=f"{_IMPORT}.modules.remote_config.router import router as remote_config_router",
+        ),
+        _insert(
+            "remote-config-router",
+            _ROUTER,
+            "routers",
+            _REMOTE_CONFIG,
+            text="api_router.include_router(remote_config_router)",
+        ),
+        _insert(
+            "remote-config-registry",
+            _REGISTRY,
+            "models",
+            _REMOTE_CONFIG,
+            text=f"{_IMPORT}.modules.remote_config.models import RemoteConfigDocument"
+            "  # noqa: F401",
+        ),
+        _insert(
+            "remote-config-guide",
+            guide,
+            "services-guide",
+            _REMOTE_CONFIG,
+            template="services/insert/guide_remote_config.md.j2",
         ),
     )
 

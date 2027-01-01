@@ -48,7 +48,7 @@ from moarch_py.refresh import FileCheck, FileStatus, classify, files_to_write
 from moarch_py.scaffold import (
     PYTHON_VERSION,
     WrittenByNewerError,
-    has_flat_users,
+    has_outdated_users,
     is_left_to_create,
     is_module_file,
     is_users_file,
@@ -511,6 +511,7 @@ CREATE_TARGETS: dict[str, dict[str, tuple[str, ...]]] = {
         "push": ("push",),
         "moderation": ("moderation",),
         "purchases": ("purchases",),
+        "remote-config": ("remote_config",),
         # Before the Observability checklist these were services; kept so
         # existing scripts still work. `create observability` is the home now.
         "tracing": ("tracing",),
@@ -725,8 +726,8 @@ def run_update(request: UpdateRequest) -> None:
     root = request.project_root.resolve()
     manifest = load_manifest(root)
     options = options_from_manifest(manifest)
-    # A users module from before 2.0.0 has none of the current files to compare.
-    skips_users = has_flat_users(root)
+    # An older users module does not match the current files, so they are not compared.
+    skips_users = has_outdated_users(root)
     specs = [
         spec
         for spec in CATALOG

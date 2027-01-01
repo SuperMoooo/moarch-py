@@ -1,0 +1,91 @@
+"""Changes what `/config/*` answers, without a deploy. See docs/SERVICES.md.
+
+    python -m app.modules.remote_config.edit show
+    python -m app.modules.remote_config.edit set maintenance active=true "message=Back at 15:00"
+    python -m app.modules.remote_config.edit unset maintenance message
+"""
+
+import argparse
+import asyncio
+import json
+import sys
+
+from pydantic import ValidationError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import get_settings
+from app.core.errors import AppError
+from app.db.session import create_engine, create_session_factory
+from app.modules.remote_config.repository import RemoteConfigRepository
+from app.modules.remote_config.schemas import DocumentName
+from app.modules.remote_config.service import RemoteConfigService
+
+
+async def run(arguments: list[str], session: AsyncSession) -> str:
+    """Does what the command line asks; returns the documents it read or changed, as JSON."""
+    options = _parser().parse_args(arguments)
+    service = RemoteConfigService(session, RemoteConfigRepository(session))
+    if options.action == "show":
+        return _as_json({name.value: await service.read(name) for name in DocumentName})
+    name = DocumentName(options.document)
+    values: dict[str, object] = (
+        dict(_assignment(text, name) for text in options.values)
+        if options.action == "set"
+        else dict.fromkeys(options.keys)
+    )
+    return _as_json({name.value: await service.set_values(name, values)})
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="python -m app.modules.remote_config.edit")
+    actions = parser.add_subparsers(dest="action", required=True)
+    actions.add_parser("show", help="Print every document.")
+    documents = [name.value for name in DocumentName]
+    set_values = actions.add_parser("set", help="Set values: key=value, or android.key=value.")
+    set_values.add_argument("document", choices=documents)
+    set_values.add_argument("values", nargs="+", metavar="key=value")
+    unset = actions.add_parser("unset", help="Remove values, back to their defaults.")
+    unset.add_argument("document", choices=documents)
+    unset.add_argument("keys", nargs="+", metavar="key")
+    return parser
+
+
+def _assignment(text: str, name: DocumentName) -> tuple[str, object]:
+    key, separator, value = text.partition("=")
+    if not separator or not key:
+        raise SystemExit(f"{text!r} is not key=value.")
+    # Only flags hold any type; the other documents' schemas know theirs.
+    return key, _typed(value) if name is DocumentName.FLAGS else value
+
+
+def _typed(value: str) -> object:
+    try:
+        typed: object = json.loads(value)
+    except json.JSONDecodeError:
+        return value
+    return typed
+
+
+def _as_json(documents: dict[str, dict[str, object]]) -> str:
+    return json.dumps(documents, indent=2, ensure_ascii=False)
+
+
+async def _run_on_the_database(arguments: list[str]) -> str:
+    engine = create_engine(get_settings())
+    try:
+        async with create_session_factory(engine)() as session:
+            return await run(arguments, session)
+    finally:
+        await engine.dispose()
+
+
+def main() -> None:
+    """The command line."""
+    try:
+        print(asyncio.run(_run_on_the_database(sys.argv[1:])))
+    except (AppError, ValidationError) as error:
+        raise SystemExit(f"Nothing was changed. {error}") from error
+
+
+if __name__ == "__main__":
+    main()

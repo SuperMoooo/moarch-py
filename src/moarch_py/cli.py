@@ -290,12 +290,20 @@ def create_auth(
     ] = True,
     google: Annotated[bool, typer.Option("--google", help="Google sign-in (ID token).")] = False,
     apple: Annotated[bool, typer.Option("--apple", help="Apple sign-in (identity token).")] = False,
+    zero_tap: Annotated[
+        bool, typer.Option("--zero-tap", help="Zero-tap sign-in on a new Android phone.")
+    ] = False,
     project: Annotated[Path, _PROJECT] = Path("."),
     dry_run: Annotated[bool, _DRY_RUN] = False,
     install: Annotated[bool, _INSTALL] = True,
 ) -> None:
-    """Auth: a users module with register, login, access tokens; refresh, Google and Apple."""
-    flags = {"auth_refresh": refresh, "auth_google": google, "auth_apple": apple}
+    """Auth: a users module with register, login and tokens; Google, Apple, zero-tap."""
+    flags = {
+        "auth_refresh": refresh,
+        "auth_google": google,
+        "auth_apple": apple,
+        "auth_zero_tap": zero_tap,
+    }
     keys = {"auth"} | {key for key, on in flags.items() if on}
     _add(keys, project, dry_run=dry_run, install=install)
 
@@ -351,14 +359,14 @@ def create_realtime(
 def create_service(
     names: Annotated[
         list[str] | None,
-        typer.Argument(help="email, cache, storage, push, moderation, purchases."),
+        typer.Argument(help="email, cache, storage, push, moderation, purchases, remote-config."),
     ] = None,
     show_list: Annotated[bool, typer.Option("--list", help="List what can be added.")] = False,
     project: Annotated[Path, _PROJECT] = Path("."),
     dry_run: Annotated[bool, _DRY_RUN] = False,
     install: Annotated[bool, _INSTALL] = True,
 ) -> None:
-    """Services: email, cache, file storage, push, report & block, purchases."""
+    """Services: email, cache, file storage, push, report & block, purchases, remote config."""
     _list_or_add("service", names, project, show_list=show_list, dry_run=dry_run, install=install)
 
 

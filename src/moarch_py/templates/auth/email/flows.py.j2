@@ -1,27 +1,34 @@
+import logging
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import Depends, Request
+from fastapi import Depends, FastAPI, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.core.errors import PermissionDeniedError
+from app.core.errors import ConflictError, PermissionDeniedError
 from app.db.session import SessionDep
+from app.emails.rendering import render_email
+from app.modules.users.account.password_confirmation import confirm_password
 from app.modules.users.dependencies import AuthPartsDep, CurrentUser
 from app.modules.users.email.verification import (
+    CHANGE_EMAIL,
     RESET_PASSWORD,
     VERIFY_EMAIL,
     EmailCodes,
     EmailVerification,
     InvalidEmailCodeError,
+    TooManyEmailCodesError,
     send_quietly,
 )
 from app.modules.users.models import User
 from app.modules.users.parts import AuthEvent, AuthParts
-from app.modules.users.sign_in.passwords import check_password_policy, hash_password
 from app.modules.users.repository import EmailCodeRepository, UserRepository
+from app.modules.users.sign_in.passwords import check_password_policy, hash_password
 from app.modules.users.sign_in.schemas import SignedInUser
-from app.services.email import EmailSender, OutgoingEmail
+from app.services.email import EmailSender
+
+logger = logging.getLogger(__name__)
 
 
 class EmailNotVerifiedError(PermissionDeniedError):
@@ -31,7 +38,10 @@ class EmailNotVerifiedError(PermissionDeniedError):
 
 
 class EmailFlows:
-    """Verifying an email address and resetting a password. Each method commits."""
+    """What needs an emailed code: verifying or changing an address, resetting a password.
+
+    Each method commits.
+    """
 
     def __init__(
         self,
@@ -44,63 +54,117 @@ class EmailFlows:
     ) -> None:
         self.session = session
         self.users = users
-        self.codes = codes
+        self.stored_codes = codes
+        self.codes = EmailCodes(codes, settings)
         self.settings = settings
         self.sender = sender
         self.parts = parts
 
-    async def verify_email(self, code: str) -> None:
+    async def verify_email(self, user: User, code: str) -> None:
         """Confirms the address the verification [code] was sent to."""
-        user_id = await EmailCodes(self.codes).consume(VERIFY_EMAIL, code)
-        user = await self.users.get_by_id(user_id)
-        if user is not None and user.email_verified_at is None:
-            user.email_verified_at = datetime.now(UTC)
-            await self.users.save(user)
-            await self.parts.record(AuthEvent.EMAIL_VERIFIED, user.id)
+        if user.email_verified_at is not None:
+            return
+        used = await self.codes.consume(user.id, VERIFY_EMAIL, code)
+        if used.address != user.email:
+            raise InvalidEmailCodeError
+        user.email_verified_at = datetime.now(UTC)
+        await self.users.save(user)
+        await self.parts.record(AuthEvent.EMAIL_VERIFIED, user.id)
         await self.session.commit()
 
     async def resend_verification(self, user: User) -> None:
         """Sends the verification email again, unless the address is already confirmed."""
         if user.email_verified_at is not None:
             return
-        await EmailVerification(self.codes, self.settings, self.sender).send_verification(user)
+        verification = EmailVerification(self.stored_codes, self.settings, self.sender)
+        await verification.send_verification(user)
         await self.session.commit()
 
-    async def request_password_reset(self, email: str) -> None:
-        """Emails a reset link if [email] has an account. Answers the same either way."""
-        user = await self.users.find_by_email(email)
-        if user is None:
-            return
-        code = await EmailCodes(self.codes).issue(user.id, RESET_PASSWORD)
+    async def request_email_change(
+        self, user: User, new_email: str, password: str, client: str
+    ) -> None:
+        """Emails a code to [new_email]; the account keeps its address until it comes back."""
+        await confirm_password(user, password, client, session=self.session, parts=self.parts)
+        await self._ensure_free(new_email)
+        code = await self.codes.issue(user.id, CHANGE_EMAIL, new_email)
         await self.session.commit()
-        link = f"{self.settings.password_reset_url}?code={code}"
-        await send_quietly(
-            self.sender,
-            OutgoingEmail(
-                to=user.email,
-                subject="Reset your password",
-                text=f"Choose a new password here:\n\n{link}\n\n"
-                "The link works once, for 1 hour. If you did not ask for it, ignore this email.",
-            ),
+        email = render_email(
+            "change_email",
+            to=new_email,
+            subject="Confirm your new email address",
+            settings=self.settings,
+            code=code,
         )
+        await send_quietly(self.sender, email)
 
-    async def reset_password(self, code: str, new_password: str) -> None:
-        """Sets [new_password] for the user [code] was sent to, and ends their sessions."""
+    async def confirm_email_change(self, user: User, code: str) -> None:
+        """Moves the account to the address [code] was sent to, and tells the old one."""
+        used = await self.codes.consume(user.id, CHANGE_EMAIL, code)
+        new_email, old_email = used.address, user.email
+        await self._ensure_free(new_email)
+        user.email = new_email
+        user.email_verified_at = datetime.now(UTC)
+        await self.users.save(user)
+        await self.stored_codes.delete_all_for(user.id)
+        await self.parts.record(AuthEvent.EMAIL_CHANGED, user.id)
+        await self.session.commit()
+        notice = render_email(
+            "email_changed",
+            to=old_email,
+            subject="Your email address was changed",
+            settings=self.settings,
+            new_email=new_email,
+        )
+        await send_quietly(self.sender, notice)
+
+    async def reset_password(self, address: str, code: str, new_password: str) -> None:
+        """Sets [new_password] with the [code] sent to [address], and ends every session."""
         check_password_policy(new_password, self.settings)
-        user_id = await EmailCodes(self.codes).consume(RESET_PASSWORD, code)
-        user = await self.users.get_by_id(user_id)
+        user = await self.users.find_by_email(address)
         if user is None:
             raise InvalidEmailCodeError
+        await self.codes.consume(user.id, RESET_PASSWORD, code)
         user.password_hash = await hash_password(new_password)
         if user.email_verified_at is None:
             user.email_verified_at = datetime.now(UTC)
         await self.users.save(user)
-        if self.parts.refresh_tokens is not None:
-            await self.parts.refresh_tokens.revoke_all_for(user.id)
+        await self.stored_codes.delete_all_for(user.id)
+        await self.parts.end_all_sessions(user.id)
         if self.parts.lockout is not None:
             await self.parts.lockout.clear_all(user.id)
         await self.parts.record(AuthEvent.PASSWORD_RESET, user.id)
         await self.session.commit()
+
+    async def _ensure_free(self, email: str) -> None:
+        if await self.users.find_by_email(email) is not None:
+            raise ConflictError("An account with this email already exists.")
+
+
+async def email_password_reset(app: FastAPI, address: str) -> None:
+    """Emails a reset code if [address] has an account.
+
+    Runs after the response, so how long the request took does not tell whether it has one.
+    """
+    settings: Settings = app.state.settings
+    async with app.state.session_factory() as session:
+        user = await UserRepository(session).find_by_email(address)
+        if user is None:
+            return
+        codes = EmailCodes(EmailCodeRepository(session), settings)
+        try:
+            code = await codes.issue(user.id, RESET_PASSWORD, user.email)
+        except TooManyEmailCodesError:
+            logger.warning("No reset code for user %s: too many in the last hour", user.id)
+            return
+        await session.commit()
+    email = render_email(
+        "reset_password",
+        to=address,
+        subject="Reset your password",
+        settings=settings,
+        code=code,
+    )
+    await send_quietly(app.state.email_sender, email)
 
 
 def get_email_flows(session: SessionDep, request: Request, parts: AuthPartsDep) -> EmailFlows:

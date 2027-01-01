@@ -5,6 +5,8 @@ from typing import Self
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# moarch:settings-imports
+
 
 class Environment(StrEnum):
     """Where the app is running; decides defaults such as the docs and log format."""

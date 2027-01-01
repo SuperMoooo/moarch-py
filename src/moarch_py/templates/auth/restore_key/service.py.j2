@@ -1,0 +1,224 @@
+import base64
+import secrets
+from datetime import UTC, datetime, timedelta
+
+from fastapi import status
+from sqlalchemy.ext.asyncio import AsyncSession
+from webauthn import (
+    generate_authentication_options,
+    generate_registration_options,
+    verify_authentication_response,
+    verify_registration_response,
+)
+from webauthn.helpers import (
+    bytes_to_base64url,
+    options_to_json_dict,
+    parse_authentication_credential_json,
+    parse_client_data_json,
+    parse_registration_credential_json,
+)
+from webauthn.helpers.cose import COSEAlgorithmIdentifier
+from webauthn.helpers.exceptions import WebAuthnException
+from webauthn.helpers.structs import (
+    AuthenticatorSelectionCriteria,
+    ResidentKeyRequirement,
+    UserVerificationRequirement,
+)
+
+from app.core.config import Settings
+from app.core.errors import AppError
+from app.modules.users.models import RestoreChallenge, RestoreKey, User
+from app.modules.users.parts import AuthEvent, AuthParts
+from app.modules.users.repository import (
+    RestoreChallengeRepository,
+    RestoreKeyRepository,
+    UserRepository,
+)
+from app.modules.users.sign_in.schemas import TokenPair
+from app.modules.users.sign_in.service import AuthService
+
+_CHALLENGE_LIFETIME = timedelta(minutes=5)
+_MAX_KEYS_PER_USER = 10
+_MAX_CREDENTIAL_ID_LENGTH = 255
+
+
+class RestoreKeysOffError(AppError):
+    """The project has not set its domain and Android certificate yet."""
+
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    code = "restore_keys_off"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "Set RESTORE_KEY_DOMAIN and ANDROID_CERTIFICATE_FINGERPRINTS for zero-tap sign-in."
+        )
+
+
+class InvalidRestoreKeyError(AppError):
+    """What the phone sent does not check out. The app keeps its key and may try again."""
+
+    code = "invalid_restore_key"
+
+    def __init__(self) -> None:
+        super().__init__("This restore key could not be checked.")
+
+
+class UnknownRestoreKeyError(AppError):
+    """The key was revoked or never registered. On a 401 the app deletes it."""
+
+    status_code = status.HTTP_401_UNAUTHORIZED
+    code = "unknown_restore_key"
+
+    def __init__(self) -> None:
+        super().__init__("This restore key no longer signs in.")
+
+
+class RestoreKeyService:
+    """Registers a phone's restore key, and signs in with it on the next. Each method commits."""
+
+    def __init__(
+        self,
+        session: AsyncSession,
+        users: UserRepository,
+        keys: RestoreKeyRepository,
+        challenges: RestoreChallengeRepository,
+        auth: AuthService,
+        parts: AuthParts,
+        settings: Settings,
+    ) -> None:
+        if not settings.restore_key_domain or not settings.android_certificate_fingerprints:
+            raise RestoreKeysOffError
+        self.session = session
+        self.users = users
+        self.keys = keys
+        self.challenges = challenges
+        self.auth = auth
+        self.parts = parts
+        self.settings = settings
+        self.domain = settings.restore_key_domain
+        self.origins = [
+            android_origin(fingerprint)
+            for fingerprint in settings.android_certificate_fingerprints
+        ]
+
+    async def creation_options(self, user: User) -> dict[str, object]:
+        """What the signed-in user's phone makes a key from."""
+        options = generate_registration_options(
+            rp_id=self.domain,
+            rp_name=self.settings.app_name,
+            user_id=_user_handle(user.id),
+            user_name=user.email,
+            user_display_name=user.name or user.email,
+            challenge=await self._issue_challenge(user.id),
+            authenticator_selection=AuthenticatorSelectionCriteria(
+                resident_key=ResidentKeyRequirement.REQUIRED,
+                require_resident_key=True,
+                user_verification=UserVerificationRequirement.DISCOURAGED,
+            ),
+            supported_pub_key_algs=[COSEAlgorithmIdentifier.ECDSA_SHA_256],
+        )
+        return options_to_json_dict(options)
+
+    async def register(self, user: User, session_id: str, credential: dict[str, object]) -> None:
+        """Keeps the public half of a new key until [session_id] ends."""
+        try:
+            parsed = parse_registration_credential_json(credential)
+            challenge = parse_client_data_json(parsed.response.client_data_json).challenge
+            await self._take_challenge(challenge, user.id)
+            verified = verify_registration_response(
+                credential=parsed,
+                expected_challenge=challenge,
+                expected_rp_id=self.domain,
+                expected_origin=self.origins,
+                supported_pub_key_algs=[COSEAlgorithmIdentifier.ECDSA_SHA_256],
+            )
+        except (WebAuthnException, ValueError) as error:
+            raise InvalidRestoreKeyError from error
+        credential_id = bytes_to_base64url(verified.credential_id)
+        is_usable = len(credential_id) <= _MAX_CREDENTIAL_ID_LENGTH
+        if not is_usable or await self.keys.find_by_credential(credential_id) is not None:
+            raise InvalidRestoreKeyError
+        # A phone holds one key per app: a new one replaces this session's last.
+        await self.keys.end_session(session_id)
+        await self.keys.add(
+            RestoreKey(
+                user_id=user.id,
+                session_id=session_id,
+                credential_id=credential_id,
+                public_key=verified.credential_public_key,
+            )
+        )
+        await self.keys.delete_all_but_newest(user.id, _MAX_KEYS_PER_USER)
+        await self.session.commit()
+
+    async def request_options(self) -> dict[str, object]:
+        """The challenge a key has to sign, before anyone is known to be asking."""
+        options = generate_authentication_options(
+            rp_id=self.domain,
+            challenge=await self._issue_challenge(None),
+            user_verification=UserVerificationRequirement.DISCOURAGED,
+        )
+        return options_to_json_dict(options)
+
+    async def sign_in(self, credential: dict[str, object]) -> TokenPair:
+        """A new session for the owner of the key that signed the challenge."""
+        try:
+            parsed = parse_authentication_credential_json(credential)
+            challenge = parse_client_data_json(parsed.response.client_data_json).challenge
+            key = await self.keys.find_by_credential(bytes_to_base64url(parsed.raw_id))
+            if key is None:
+                raise UnknownRestoreKeyError
+            await self._take_challenge(challenge, None)
+            verify_authentication_response(
+                credential=parsed,
+                expected_challenge=challenge,
+                expected_rp_id=self.domain,
+                expected_origin=self.origins,
+                credential_public_key=key.public_key,
+                # Android always sends 0 for a restore key.
+                credential_current_sign_count=0,
+            )
+        except (WebAuthnException, ValueError) as error:
+            raise InvalidRestoreKeyError from error
+        if parsed.response.user_handle != _user_handle(key.user_id):
+            raise InvalidRestoreKeyError
+        user = await self.users.get_by_id(key.user_id)
+        if user is None:
+            raise UnknownRestoreKeyError
+        tokens = await self.auth.issue_tokens(user)
+        await self.parts.record(AuthEvent.SIGNED_IN, user.id, method="restore_key")
+        await self.session.commit()
+        return tokens
+
+    async def _issue_challenge(self, user_id: int | None) -> bytes:
+        now = datetime.now(UTC)
+        challenge = secrets.token_bytes(32)
+        await self.challenges.delete_expired(now)
+        await self.challenges.add(
+            RestoreChallenge(
+                challenge=bytes_to_base64url(challenge),
+                user_id=user_id,
+                expires_at=now + _CHALLENGE_LIFETIME,
+            )
+        )
+        await self.session.commit()
+        return challenge
+
+    async def _take_challenge(self, challenge: bytes, user_id: int | None) -> None:
+        was_ours = await self.challenges.take(
+            bytes_to_base64url(challenge), user_id, datetime.now(UTC)
+        )
+        # Committed before the key is checked, so a failed try uses the challenge up too.
+        await self.session.commit()
+        if not was_ours:
+            raise InvalidRestoreKeyError
+
+
+def android_origin(fingerprint: str) -> str:
+    """How Android names the app signed with this certificate: `android:apk-key-hash:…`."""
+    digest = bytes.fromhex(fingerprint.replace(":", ""))
+    return f"android:apk-key-hash:{base64.urlsafe_b64encode(digest).decode().rstrip('=')}"
+
+
+def _user_handle(user_id: int) -> bytes:
+    return str(user_id).encode()

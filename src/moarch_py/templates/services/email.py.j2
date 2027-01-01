@@ -10,11 +10,12 @@ from app.core.config import Settings
 
 @dataclass(frozen=True)
 class OutgoingEmail:
-    """One plain-text email."""
+    """One email: its text, and the HTML most mail apps show instead."""
 
     to: str
     subject: str
     text: str
+    html: str | None = None
 
 
 class EmailSender(Protocol):
@@ -32,6 +33,8 @@ def build_message(email: OutgoingEmail, sender: str) -> EmailMessage:
     message["To"] = email.to
     message["Subject"] = email.subject
     message.set_content(email.text)
+    if email.html is not None:
+        message.add_alternative(email.html, subtype="html")
     return message
 
 

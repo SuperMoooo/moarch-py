@@ -1,6 +1,25 @@
-from pydantic import BaseModel, Field
+from typing import Annotated
+
+from pydantic import BaseModel, StringConstraints
 
 from app.modules.users.sign_in.schemas import NormalizedEmail, PasswordText
+
+EmailedCode = Annotated[
+    str, StringConstraints(strip_whitespace=True, pattern=r"^[0-9]{6,12}$")
+]
+
+
+class EmailCodeRequest(BaseModel):
+    """The body of `POST /auth/email/verify` and `/auth/email/change/confirm`."""
+
+    code: EmailedCode
+
+
+class EmailChangeRequest(BaseModel):
+    """The body of `POST /auth/email/change`."""
+
+    new_email: NormalizedEmail
+    password: PasswordText
 
 
 class PasswordForgotRequest(BaseModel):
@@ -10,7 +29,8 @@ class PasswordForgotRequest(BaseModel):
 
 
 class PasswordResetRequest(BaseModel):
-    """The body of `POST /auth/password/reset`: the emailed code and the new password."""
+    """The body of `POST /auth/password/reset`."""
 
-    code: str = Field(min_length=1, max_length=256)
+    email: NormalizedEmail
+    code: EmailedCode
     password: PasswordText

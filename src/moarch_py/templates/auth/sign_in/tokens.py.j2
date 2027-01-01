@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 import jwt
@@ -10,11 +11,20 @@ _ALGORITHM = "HS256"
 _ACCESS = "access"
 
 
-def create_access_token(user_id: int, settings: Settings) -> str:
-    """A signed token for [user_id], valid for `ACCESS_TOKEN_MINUTES`."""
+@dataclass(frozen=True)
+class AccessToken:
+    """What a valid access token says: who is calling, and from which sign-in."""
+
+    user_id: int
+    session_id: str
+
+
+def create_access_token(user_id: int, session_id: str, settings: Settings) -> str:
+    """A signed token for [user_id]'s session, valid for `ACCESS_TOKEN_MINUTES`."""
     now = datetime.now(UTC)
     claims = {
         "sub": str(user_id),
+        "sid": session_id,
         "type": _ACCESS,
         "iat": now,
         "exp": now + timedelta(minutes=settings.access_token_minutes),
@@ -22,18 +32,24 @@ def create_access_token(user_id: int, settings: Settings) -> str:
     return jwt.encode(claims, settings.jwt_secret, algorithm=_ALGORITHM)
 
 
-def user_id_from_access_token(token: str, settings: Settings) -> int | None:
-    """The user an access token was issued to; None if it is forged, expired or not one."""
+def read_access_token(token: str, settings: Settings) -> AccessToken | None:
+    """What [token] says; None if it is forged, expired or not an access token."""
     try:
         claims = jwt.decode(
             token,
             settings.jwt_secret,
             algorithms=[_ALGORITHM],
-            options={"require": ["sub", "exp", "type"]},
+            options={"require": ["sub", "sid", "exp", "type"]},
         )
     except jwt.InvalidTokenError:
         return None
-    subject = claims["sub"]
+    subject, session_id = claims["sub"], claims["sid"]
     if claims["type"] != _ACCESS or not isinstance(subject, str) or not subject.isdigit():
         return None
-    return int(subject)
+    return AccessToken(user_id=int(subject), session_id=str(session_id))
+
+
+def user_id_from_access_token(token: str, settings: Settings) -> int | None:
+    """The user an access token was issued to; None if it is forged, expired or not one."""
+    access_token = read_access_token(token, settings)
+    return access_token.user_id if access_token is not None else None

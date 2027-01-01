@@ -21,6 +21,9 @@ class AuthEvent(StrEnum):
     IDENTITY_LINKED = "identity_linked"
     EMAIL_VERIFIED = "email_verified"
     PASSWORD_RESET = "password_reset"
+    PASSWORD_CHANGED = "password_changed"
+    EMAIL_CHANGED = "email_changed"
+    SIGNED_OUT_EVERYWHERE = "signed_out_everywhere"
 
 
 class AuthEventRecorder(Protocol):
@@ -34,16 +37,20 @@ class AuthEventRecorder(Protocol):
 class RefreshTokenIssuer(Protocol):
     """Refresh tokens: the part `create auth` adds unless `--no-refresh`."""
 
-    async def issue(self, user_id: int) -> str:
-        """A new refresh token for a new sign-in."""
+    async def issue(self, user_id: int, session_id: str) -> str:
+        """The refresh token of a new session."""
         ...
 
-    async def revoke_family_of(self, token: str) -> None:
-        """Ends the session [token] belongs to (sign-out)."""
+
+class SessionBound(Protocol):
+    """Something a sign-in leaves behind that must go when its session ends."""
+
+    async def end_session(self, session_id: str) -> None:
+        """Drops what one session holds (sign-out)."""
         ...
 
-    async def revoke_all_for(self, user_id: int) -> None:
-        """Ends every session of the user (after a password reset)."""
+    async def end_all_sessions(self, user_id: int, *, keep: str | None = None) -> None:
+        """Drops what the user's sessions hold, except [keep]'s."""
         ...
 
 
@@ -68,10 +75,10 @@ class LoginLockout(Protocol):
 
 
 class VerificationSender(Protocol):
-    """Email verification (auth with email): sends the "confirm your address" email."""
+    """Email verification (auth with email): sends the code that confirms the address."""
 
     async def send_verification(self, user: User) -> None:
-        """Stores a fresh code and emails the link that carries it."""
+        """Stores a fresh code and emails it."""
         ...
 
 
@@ -93,9 +100,20 @@ class AuthParts:
     refresh_tokens: RefreshTokenIssuer | None = None
     lockout: LoginLockout | None = None
     verification: VerificationSender | None = None
+    session_bound: list[SessionBound] = field(default_factory=list)
     events: list[AuthEventRecorder] = field(default_factory=lambda: [LoggingAuthEvents()])
 
     async def record(self, event: AuthEvent, user_id: int | None, **details: str) -> None:
         """Sends [event] to every recorder."""
         for recorder in self.events:
             await recorder.record(event, user_id, details)
+
+    async def end_session(self, session_id: str) -> None:
+        """Ends one session: its refresh tokens, push token and restore key."""
+        for part in self.session_bound:
+            await part.end_session(session_id)
+
+    async def end_all_sessions(self, user_id: int, *, keep: str | None = None) -> None:
+        """Ends every session of the user, except [keep]."""
+        for part in self.session_bound:
+            await part.end_all_sessions(user_id, keep=keep)

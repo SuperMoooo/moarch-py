@@ -1,0 +1,197 @@
+import hashlib
+import json
+import secrets
+
+import pytest
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.hashes import SHA256
+from fastapi import FastAPI
+from httpx import AsyncClient, Response
+from webauthn.helpers import bytes_to_base64url, encode_cbor
+
+from app.core.config import Settings
+from app.modules.users.restore_key.service import android_origin
+
+URL = "/api/v1/auth"
+CREDENTIALS = {"email": "kim@example.com", "password": "a long enough password"}
+DOMAIN = "shop.example"
+FINGERPRINT = ":".join(["AB"] * 32)
+
+# What Android sets on a restore key: user present, never verified, backup eligible.
+_FLAGS = 0b0000_1001
+_WITH_CREDENTIAL = 0b0100_0000
+
+
+class _Phone:
+    """Makes and uses a restore key as Android does."""
+
+    def __init__(self, *, fingerprint: str = FINGERPRINT) -> None:
+        self.origin = android_origin(fingerprint)
+        self.private_key = ec.generate_private_key(ec.SECP256R1())
+        self.credential_id = secrets.token_bytes(32)
+        self.user_handle = ""
+
+    def create(self, options: dict[str, dict[str, str]]) -> dict[str, object]:
+        self.user_handle = options["user"]["id"]
+        point = self.private_key.public_key().public_numbers()
+        public_key = encode_cbor(
+            {1: 2, 3: -7, -1: 1, -2: point.x.to_bytes(32), -3: point.y.to_bytes(32)}
+        )
+        attested = (
+            bytes(16) + len(self.credential_id).to_bytes(2) + self.credential_id + public_key
+        )
+        auth_data = self._auth_data(_FLAGS | _WITH_CREDENTIAL) + attested
+        attestation = encode_cbor({"fmt": "none", "attStmt": {}, "authData": auth_data})
+        return self._credential(
+            {
+                "clientDataJSON": self._client_data("webauthn.create", str(options["challenge"])),
+                "attestationObject": attestation,
+            }
+        )
+
+    def sign(self, options: dict[str, str]) -> dict[str, object]:
+        client_data = self._client_data("webauthn.get", options["challenge"])
+        auth_data = self._auth_data(_FLAGS)
+        signed = auth_data + hashlib.sha256(client_data).digest()
+        credential = self._credential(
+            {
+                "clientDataJSON": client_data,
+                "authenticatorData": auth_data,
+                "signature": self.private_key.sign(signed, ec.ECDSA(SHA256())),
+            }
+        )
+        response = credential["response"]
+        assert isinstance(response, dict)
+        response["userHandle"] = self.user_handle
+        return credential
+
+    def _auth_data(self, flags: int) -> bytes:
+        return hashlib.sha256(DOMAIN.encode()).digest() + bytes([flags]) + bytes(4)
+
+    def _client_data(self, kind: str, challenge: str) -> bytes:
+        return json.dumps(
+            {"type": kind, "challenge": challenge, "origin": self.origin}
+        ).encode()
+
+    def _credential(self, response: dict[str, bytes]) -> dict[str, object]:
+        credential_id = bytes_to_base64url(self.credential_id)
+        encoded = {name: bytes_to_base64url(value) for name, value in response.items()}
+        return {
+            "id": credential_id,
+            "rawId": credential_id,
+            "type": "public-key",
+            "response": encoded,
+        }
+
+
+@pytest.fixture(autouse=True)
+def _restore_keys_on(app: FastAPI) -> None:
+    settings: Settings = app.state.settings
+    settings.restore_key_domain = DOMAIN
+    settings.android_certificate_fingerprints = [FINGERPRINT]
+
+
+def _bearer(response: Response) -> dict[str, str]:
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+
+async def _register_key(client: AsyncClient, phone: _Phone, headers: dict[str, str]) -> Response:
+    options = (await client.post(f"{URL}/restore-key/options", headers=headers)).json()
+    return await client.post(f"{URL}/restore-key", json=phone.create(options), headers=headers)
+
+
+async def _restore(client: AsyncClient, phone: _Phone) -> Response:
+    options = (await client.post(f"{URL}/restore/options")).json()
+    return await client.post(f"{URL}/restore", json=phone.sign(options))
+
+
+async def test_the_next_phone_opens_signed_in(client: AsyncClient) -> None:
+    headers = _bearer(await client.post(f"{URL}/register", json=CREDENTIALS))
+    phone = _Phone()
+
+    registered = await _register_key(client, phone, headers)
+    restored = await _restore(client, phone)
+    me = await client.get(f"{URL}/me", headers=_bearer(restored))
+
+    assert registered.status_code == 204
+    assert restored.json()["refresh_token"] is not None
+    assert me.json()["email"] == "kim@example.com"
+
+
+async def test_a_signed_challenge_works_once(client: AsyncClient) -> None:
+    headers = _bearer(await client.post(f"{URL}/register", json=CREDENTIALS))
+    phone = _Phone()
+    await _register_key(client, phone, headers)
+    signed = phone.sign((await client.post(f"{URL}/restore/options")).json())
+
+    first = await client.post(f"{URL}/restore", json=signed)
+    replayed = await client.post(f"{URL}/restore", json=signed)
+
+    assert first.status_code == 200
+    assert replayed.status_code == 400
+
+
+async def test_another_key_cannot_sign_for_this_one(client: AsyncClient) -> None:
+    headers = _bearer(await client.post(f"{URL}/register", json=CREDENTIALS))
+    phone = _Phone()
+    await _register_key(client, phone, headers)
+    phone.private_key = ec.generate_private_key(ec.SECP256R1())
+
+    assert (await _restore(client, phone)).status_code == 400
+
+
+async def test_an_app_signed_by_someone_else_is_refused(client: AsyncClient) -> None:
+    headers = _bearer(await client.post(f"{URL}/register", json=CREDENTIALS))
+    other_app = _Phone(fingerprint=":".join(["CD"] * 32))
+
+    assert (await _register_key(client, other_app, headers)).status_code == 400
+
+
+@pytest.mark.parametrize("sign_out", ["logout", "logout/all"])
+async def test_signing_out_revokes_the_key(client: AsyncClient, sign_out: str) -> None:
+    headers = _bearer(await client.post(f"{URL}/register", json=CREDENTIALS))
+    phone = _Phone()
+    await _register_key(client, phone, headers)
+
+    await client.post(f"{URL}/{sign_out}", headers=headers)
+
+    assert (await _restore(client, phone)).status_code == 401
+
+
+@pytest.mark.parametrize(("is_this_phone", "answer"), [(True, 200), (False, 401)])
+async def test_a_changed_password_keeps_only_this_phones_key(
+    client: AsyncClient, is_this_phone: bool, answer: int
+) -> None:
+    this_phone, other_phone = _Phone(), _Phone()
+    headers = _bearer(await client.post(f"{URL}/register", json=CREDENTIALS))
+    await _register_key(client, this_phone, headers)
+    other = _bearer(await client.post(f"{URL}/login", json=CREDENTIALS))
+    await _register_key(client, other_phone, other)
+
+    await client.post(
+        f"{URL}/password/change",
+        json={
+            "current_password": CREDENTIALS["password"],
+            "new_password": "a brand new password",
+        },
+        headers=headers,
+    )
+
+    phone = this_phone if is_this_phone else other_phone
+    assert (await _restore(client, phone)).status_code == answer
+
+
+@pytest.mark.parametrize("body", [{}, {"id": "x"}, {"id": "x", "rawId": "!", "response": 1}])
+async def test_a_body_that_is_not_a_credential_is_refused(
+    client: AsyncClient, body: dict[str, object]
+) -> None:
+    assert (await client.post(f"{URL}/restore", json=body)).status_code == 400
+
+
+async def test_without_settings_zero_tap_is_off(app: FastAPI, client: AsyncClient) -> None:
+    app.state.settings.restore_key_domain = ""
+
+    response = await client.post(f"{URL}/restore/options")
+
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "restore_keys_off"

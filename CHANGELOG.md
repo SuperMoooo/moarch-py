@@ -1,5 +1,39 @@
 # Changelog
 
+## 2.1.0 — 01/01/2027
+
+The endpoints every mobile app asks for, matching the Flutter moarch 13.1.0.
+
+- **New: remote config** (`create service remote-config`). `GET
+  /config/maintenance`, `/app-version`, `/flags` and `/app-info` answer from
+  the database, and `python -m app.modules.remote_config.edit set maintenance
+  active=true` changes them without a deploy (docs/adr/0013).
+- **New: zero-tap sign-in** (`create auth --zero-tap`), which Google Play
+  requires from April 2027: the user's next Android phone opens signed in. Set
+  `RESTORE_KEY_DOMAIN` and `ANDROID_CERTIFICATE_FINGERPRINTS` to turn it on.
+- **New auth endpoints**: `POST /auth/password/change`, `PATCH /auth/me`,
+  `POST /auth/logout/all` and, with email, `POST /auth/email/change`. `GET
+  /auth/me` also says whether the user `has_password`.
+- **Emails are HTML with a text version**, from Jinja files in `app/emails/`
+  the project owns, in the app's name and `EMAIL_BRAND_COLOR`.
+- **Every emailed code is 6 digits, and nothing is a link.** `EMAIL_CODE_LENGTH`
+  makes it longer. A code works for 15 minutes, for one account, for 5 tries; an
+  account gets 5 an hour for each purpose. `POST
+  /auth/password/reset` takes `{email, code, password}`, and the app verifies
+  an address with `POST
+  /auth/email/verify`, which replaces `GET /auth/email/verify`, and
+  `EMAIL_VERIFICATION_URL` and `PASSWORD_RESET_URL` are gone.
+- **Signing out ends the whole session**: refresh tokens, push token and
+  restore key. A signed-out phone used to keep getting pushes
+  (docs/adr/0012). `POST /auth/logout` no longer reads a `refresh_token`.
+- **`POST /auth/password/forgot` no longer tells by its timing** whether an
+  address has an account: the email goes out after the answer.
+- **Every preset ticks remote config and zero-tap sign-in.**
+
+Auth changes reach new projects only. In a project whose `users` module is
+from before 2.1.0, options that add sign-in code stop and say so, and `update`
+leaves that module alone. Remote config can be added to any project.
+
 ## 2.0.1 — 29/12/2026
 
 - **Generated workflows use current actions**: `actions/checkout` 7.0.1 and

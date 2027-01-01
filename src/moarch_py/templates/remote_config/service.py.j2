@@ -1,0 +1,60 @@
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.errors import AppError
+from app.modules.remote_config.repository import RemoteConfigRepository
+from app.modules.remote_config.schemas import DOCUMENT_SCHEMAS, DocumentName
+
+
+class NotAGroupError(AppError):
+    """A dotted key goes through a value, such as `active.now`."""
+
+    status_code = 422
+    code = "not_a_group"
+
+
+class RemoteConfigService:
+    """Reads the documents apps fetch, and changes single values in them."""
+
+    def __init__(self, session: AsyncSession, documents: RemoteConfigRepository) -> None:
+        self.session = session
+        self.documents = documents
+
+    async def read(self, name: DocumentName) -> dict[str, object]:
+        """The document as stored; empty until something is set."""
+        return await self.documents.read(name)
+
+    async def set_values(
+        self, name: DocumentName, values: dict[str, object]
+    ) -> dict[str, object]:
+        """Sets each dotted key (`ios.min_version`) to its value, None removing it; commits.
+
+        Raises pydantic's ValidationError, and changes nothing, if the document would be invalid.
+        """
+        content = _copy(await self.documents.read(name))
+        for key, value in values.items():
+            _set_value(content, key.split("."), value)
+        document = DOCUMENT_SCHEMAS[name].model_validate(content)
+        checked: dict[str, object] = document.model_dump(mode="json", exclude_none=True)
+        await self.documents.write(name, checked)
+        await self.session.commit()
+        return checked
+
+
+def _copy(content: dict[str, object]) -> dict[str, object]:
+    return {
+        key: dict(value) if isinstance(value, dict) else value for key, value in content.items()
+    }
+
+
+def _set_value(content: dict[str, object], path: list[str], value: object) -> None:
+    *parents, key = path
+    group = content
+    for parent in parents:
+        child = group.setdefault(parent, {})
+        if not isinstance(child, dict):
+            raise NotAGroupError(f"{parent} is a value, so nothing can be set inside it.")
+        group = child
+    if value is None:
+        group.pop(key, None)
+    else:
+        group[key] = value

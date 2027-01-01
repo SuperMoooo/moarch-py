@@ -1,9 +1,11 @@
 from fastapi import APIRouter
 
+from app.modules.users.account.router import router as account_router
 from app.modules.users.sign_in.router import router as sign_in_router
 
 # moarch:auth-router-imports
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 router.include_router(sign_in_router)
+router.include_router(account_router)
 # moarch:auth-routers

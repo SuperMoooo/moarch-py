@@ -1,0 +1,27 @@
+## Zero-tap sign-in on a new Android phone
+
+From April 2027
+[Google Play requires it](https://support.google.com/googleplay/android-developer/answer/17492799)
+of apps with sign-in. Android keeps a **restore key** for the app and copies
+it to the user's next phone; the app signs in there with it on first launch.
+The bodies are [WebAuthn](https://webauthn.guide)'s own JSON.
+
+| Endpoint | Signed in | Answers |
+| --- | --- | --- |
+| `POST /auth/restore-key/options` | yes | what the phone makes a key from |
+| `POST /auth/restore-key` | yes | 204, the public half is kept |
+| `POST /auth/restore/options` | no | a challenge to sign |
+| `POST /auth/restore` | no | tokens, 401 for a revoked key, 400 for anything else wrong |
+
+They answer 503 until you set:
+
+- `RESTORE_KEY_DOMAIN`: a domain of yours, such as `example.com`. Changing it
+  later makes every key useless.
+- `ANDROID_CERTIFICATE_FINGERPRINTS`: the SHA-256 fingerprint of your **Play
+  App Signing** certificate (Play Console, *App signing*). Add your debug
+  certificate's only outside production.
+
+A key belongs to the session that registered it. Signing out revokes it at
+once; a password reset or `POST /auth/logout/all` revokes all of the user's; a
+changed password revokes the other phones'. Challenges work once, for 5
+minutes, and a user keeps their 10 newest keys.

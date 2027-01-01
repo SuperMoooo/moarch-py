@@ -15,6 +15,8 @@ from moarch_py.options import Broker
 # The five "What to generate" options every preset keeps on.
 _PROJECT_BASICS = frozenset({"migrations", "docker", "ci", "pre_commit", "ai"})
 _OBSERVABILITY = frozenset({"tracing", "sentry", "metrics"})
+# What every mobile app's backend is asked for, whatever its business.
+_APP_ESSENTIALS = frozenset({"auth_zero_tap", "remote_config"})
 
 
 @dataclass(frozen=True)
@@ -42,7 +44,7 @@ class InitPreset:
     @property
     def ticked(self) -> set[str]:
         """Every option ticked when the checklists open."""
-        return set(_PROJECT_BASICS | self.required | self.selected)
+        return set(_PROJECT_BASICS | _APP_ESSENTIALS | self.required | self.selected)
 
 
 PRESETS: tuple[InitPreset, ...] = (

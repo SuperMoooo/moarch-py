@@ -54,11 +54,11 @@ moarch-py create module <name> --pagination cursor   # this module pages by curs
 moarch-py create capability <module> <name>   # one more thing a module does (orders refunds): its own folder
 moarch-py create model <module> <name>   # another model inside a module: class, schemas, repository, test
 
-moarch-py create auth [--no-refresh] [--google] [--apple]   # users, sign-in, tokens
+moarch-py create auth [--no-refresh] [--google] [--apple] [--zero-tap]   # users, sign-in, tokens
 moarch-py create security <rate-limit|audit-log|idempotency|headers|lockout|integrity>...
 moarch-py create worker [--broker redis|rabbitmq] [--schedule]   # taskiq worker, scheduler
 moarch-py create realtime <websockets|sse>...
-moarch-py create service <email|cache|storage|push|moderation|purchases>...
+moarch-py create service <email|cache|storage|push|moderation|purchases|remote-config>...
 moarch-py create observability <tracing|sentry|metrics|all>...
 moarch-py create service --list     # every name a create command takes (also security, realtime, observability)
 ```
@@ -184,6 +184,8 @@ preset: a project only has options.
 | News / media / content | `content` | auth, cache | refresh, Google, Apple, email, storage, push, server-sent events, purchases | none |
 | MVP | `mvp` | auth | refresh, Google, Apple, email | none |
 
+Every preset also ticks zero-tap sign-in and remote config.
+
 Every preset keeps migrations, Docker, CI, pre-commit and the agent guide.
 `--preset <slug>` skips the question (and, without a terminal, every other
 one too). `--all` cannot be combined with it.
@@ -199,8 +201,10 @@ and its tests use fakes (fakeredis, an in-memory broker, an email outbox), so
 `uv run pytest` still needs no server.
 
 **Auth** (`docs/AUTH.md`): a `users` module whose endpoints match the Flutter
-moarch's REST auth client (`/auth/register`, `/login`, `/logout`, `/me`,
-`DELETE /me`, `/device-token`). argon2id passwords, a password policy in the
+moarch's REST auth client (`/auth/register`, `/login`, `/logout`,
+`/logout/all`, `/me` to read, rename and delete, `/password/change`,
+`/device-token`). Every sign-in is a session: signing out ends its refresh
+tokens, push token and restore key together. argon2id passwords, a password policy in the
 settings (NIST SP 800-63B defaults: length, no forced character mix), and 15
 minute HS256 access tokens. Protect any endpoint with `user: CurrentUser`
 from `users/public.py`.
@@ -209,8 +213,13 @@ from `users/public.py`.
 - *Google and Apple sign-in:* the app's ID token is checked against the
   provider's keys and your client IDs; a verified email links to an existing
   account, an unverified one never does.
-- With **email**: verification links and password reset (`/auth/email/…`,
-  `/auth/password/…`), and `CurrentVerifiedUser`.
+- *Zero-tap sign-in:* the user's next Android phone opens signed in, which
+  Google Play requires from April 2027. Restore keys are checked with
+  [webauthn](https://pypi.org/project/webauthn/); set your domain and signing
+  certificate to turn it on.
+- With **email**: emailed codes that verify an address, change it or reset a
+  password (`/auth/email/…`, `/auth/password/…`), as HTML and text templates in
+  `app/emails/`, and `CurrentVerifiedUser`.
 
 **Security** (`docs/SECURITY.md`): rate limiting per client in Redis (tight on
 the auth paths), an append-only audit log module (auth events go in it too),
@@ -228,13 +237,15 @@ expired refresh tokens nightly when there are any. *WebSockets* (`/ws`, the
 access token in the first message) and *server-sent events* (`/events`) share
 a broadcaster over Redis pub/sub (`docs/REALTIME.md`).
 
-**Services** (`docs/SERVICES.md`): email over SMTP (Mailpit in
-docker-compose), a Redis cache of Pydantic models, file storage on disk or any
+**Services** (`docs/SERVICES.md`): email over SMTP, in HTML and text
+(Mailpit in docker-compose), a Redis cache of Pydantic models, file storage on disk or any
 S3-compatible bucket (MinIO in docker-compose), push notifications through
 FCM's HTTP v1 API, report & block (`/moderation/…`, which both stores require
 for user content), purchases (`/purchases/verify`: Google Play receipts
 checked and acknowledged, one purchase per account; App Store left for you to
-implement). FCM, Play Integrity and Play billing share one Google service
+implement), remote config (`/config/maintenance`, `/app-version`, `/flags`,
+`/app-info`: what apps read at startup, kept in the database and changed with
+one command, without a deploy). FCM, Play Integrity and Play billing share one Google service
 account (`GOOGLE_SERVICE_ACCOUNT_FILE`).
 
 **Observability** (`docs/OBSERVABILITY.md`): every project gives each request
@@ -249,7 +260,7 @@ a task's spans join the trace of the request that sent it; Grafana's
 (Kafka) are a separate, later design (docs/adr/0008).
 
 The endpoints match what the Flutter moarch's services call (`/auth/…`,
-`/integrity/…`, `/moderation/…`, `/purchases/verify`, `/ws`), and its client
+`/config/…`, `/integrity/…`, `/moderation/…`, `/purchases/verify`, `/ws`), and its client
 reads moarch-py's error body, `{"error": {"code", "message"}}`, so a moarch
 app and a moarch-py API work together as generated.
 
@@ -270,9 +281,9 @@ where its capabilities share them
 
 **Modules from before 2.0.0** have every file at the top. They keep working,
 `create model` and `create capability` add to them, and moarch-py never moves
-them. Only options that add sign-in code (`create auth --google`, `create
-security lockout`, `create service email` or `push`) refuse a `users` module in
-that layout.
+them. Options that add sign-in code (`create auth --google`, `create
+security lockout`, `create service email` or `push`) refuse a `users` module
+from before 2.1.0, whose access tokens name no session.
 
 **Mock responses:** set `MOCK_RESPONSES=true` and every module answers from
 the sample data in its `mocks.py` files instead of the database: the same URLs,

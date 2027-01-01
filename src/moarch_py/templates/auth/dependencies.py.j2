@@ -11,14 +11,14 @@ from app.modules.users.parts import AuthParts
 from app.modules.users.repository import DeviceTokenRepository, UserRepository
 from app.modules.users.sign_in.schemas import SignedInUser
 from app.modules.users.sign_in.service import AuthService, NotAuthenticatedError
-from app.modules.users.sign_in.tokens import user_id_from_access_token
+from app.modules.users.sign_in.tokens import AccessToken, read_access_token
 
 # moarch:parts-imports
 
 
 def build_auth_parts(session: AsyncSession, settings: Settings, request: Request) -> AuthParts:
     """The optional parts of sign-in this project has (see parts.py)."""
-    parts = AuthParts()
+    parts = AuthParts(session_bound=[DeviceTokenRepository(session)])
     # moarch:auth-parts
     return parts
 
@@ -43,21 +43,41 @@ def get_auth_service(session: SessionDep, request: Request, parts: AuthPartsDep)
 
 AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
 
+_SIGN_IN_FIRST = "Sign in first: send `Authorization: Bearer <access token>`."
+
 # auto_error=False: a missing header gets our own 401, not FastAPI's 403.
 _bearer = HTTPBearer(auto_error=False)
 
 
-async def get_signed_in_user(
-    session: SessionDep,
+def get_client_address(request: Request) -> str:
+    """The caller's IP address."""
+    # uvicorn takes this from X-Forwarded-For when the caller is in FORWARDED_ALLOW_IPS.
+    return request.client.host if request.client else "unknown"
+
+
+ClientAddressDep = Annotated[str, Depends(get_client_address)]
+
+
+def get_access_token(
     request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
-) -> User:
-    """The user whose access token came with the request; 401 without a valid one."""
+) -> AccessToken:
+    """What the request's access token says; 401 without a valid one."""
     settings: Settings = request.app.state.settings
-    user_id = user_id_from_access_token(credentials.credentials, settings) if credentials else None
-    user = await UserRepository(session).get_by_id(user_id) if user_id is not None else None
+    token = read_access_token(credentials.credentials, settings) if credentials else None
+    if token is None:
+        raise NotAuthenticatedError(_SIGN_IN_FIRST)
+    return token
+
+
+AccessTokenDep = Annotated[AccessToken, Depends(get_access_token)]
+
+
+async def get_signed_in_user(session: SessionDep, access_token: AccessTokenDep) -> User:
+    """The user whose access token came with the request; 401 without a valid one."""
+    user = await UserRepository(session).get_by_id(access_token.user_id)
     if user is None:
-        raise NotAuthenticatedError("Sign in first: send `Authorization: Bearer <access token>`.")
+        raise NotAuthenticatedError(_SIGN_IN_FIRST)
     return user
 
 

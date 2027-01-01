@@ -1,0 +1,22 @@
+class RestoreKey(TimestampMixin, Base):
+    """The public half of a key Android moves to the user's next phone. Not a passkey."""
+
+    __tablename__ = "restore_keys"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    session_id: Mapped[str] = mapped_column(String(36), index=True)
+    credential_id: Mapped[str] = mapped_column(String(255), unique=True)
+    public_key: Mapped[bytes] = mapped_column(LargeBinary)
+
+
+class RestoreChallenge(Base):
+    """A random challenge a restore key signs once: to register it, or to sign in with it."""
+
+    __tablename__ = "restore_challenges"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    challenge: Mapped[str] = mapped_column(String(64), unique=True)
+    # None for a sign-in, when nobody knows yet who is asking.
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)

@@ -90,7 +90,7 @@ def plan_options(
     """
     context = project_context(options, uv_version=uv_version)
     plan = FilePlan(root)
-    if previous is not None and has_flat_users(root):
+    if previous is not None and has_outdated_users(root):
         _refuse_new_users_files(options, previous)
 
     def became_true(when: Callable[[ProjectOptions], bool]) -> bool:
@@ -123,7 +123,7 @@ def plan_options(
 
 
 class FlatModuleError(Exception):
-    """Raised when a command would mix capability folders into a module made before 2.0.0."""
+    """Raised when a command would write current files into a module from an older moarch-py."""
 
 
 _USERS_DIR = f"{APP_PACKAGE}/modules/users/"
@@ -138,9 +138,16 @@ def is_flat_module(root: Path, module_package: str) -> bool:
     return (module_dir / "service.py").is_file() and not has_capability
 
 
-def has_flat_users(root: Path) -> bool:
-    """Whether the project's sign-in code is in the layout from before 2.0.0."""
-    return is_flat_module(root, "users")
+def has_outdated_users(root: Path) -> bool:
+    """Whether the project's sign-in code is from before 2.1.0, which the current files do not fit.
+
+    Before 2.0.0 it was flat; before 2.1.0 its access tokens named no session.
+    """
+    users = root / _USERS_DIR
+    has_sign_in = (users / "sign_in/service.py").is_file()
+    return is_flat_module(root, "users") or (
+        has_sign_in and not (users / "account/service.py").is_file()
+    )
 
 
 def is_users_file(path: str) -> bool:
@@ -149,17 +156,16 @@ def is_users_file(path: str) -> bool:
 
 
 def _refuse_new_users_files(options: ProjectOptions, previous: ProjectOptions) -> None:
-    """Stops an option that adds sign-in code importing capability folders `users` lacks."""
+    """Stops an option that adds sign-in code importing files `users` lacks."""
     targets: list[tuple[str, Callable[[ProjectOptions], bool]]] = [
         *((spec.path, spec.when) for spec in CATALOG),
         *((insert.path, insert.when) for insert in INSERTS),
     ]
     if any(is_users_file(path) and when(options) and not when(previous) for path, when in targets):
         raise FlatModuleError(
-            f"This option adds code to {_USERS_DIR}, which moarch-py 2 keeps in folders "
-            "(sign_in/, refresh/, social/, email/, push/). Yours has every file at the top, "
-            "as before 2.0.0, so the new code would not import. Move the files into those "
-            "folders first, or add the option by hand."
+            f"This option adds code to {_USERS_DIR}, and yours is from before moarch-py 2.1, "
+            "so the new code would not import. Generate a new project with the same options "
+            "beside this one and bring its users module over, or add the option by hand."
         )
 
 

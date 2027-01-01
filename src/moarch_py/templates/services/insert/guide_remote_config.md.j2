@@ -1,0 +1,30 @@
+## Remote config
+
+What apps read when they start, signed in or not, and what you change without
+a release or a deploy. Each document is one row of `remote_config`; without a
+row it has safe defaults. The Flutter moarch's maintenance gate, update gate,
+feature flags and app info read these paths.
+
+| Endpoint | What it holds |
+| --- | --- |
+| `GET /config/maintenance` | `active`, `title`, `message`: the app shows this in place of its screens |
+| `GET /config/app-version` | `min_version` (older apps must update), `latest_version` (older apps suggest to), `store_url`, `title`, `message`; the same under `android` or `ios` for one platform |
+| `GET /config/flags` | any key with a yes/no, number or text |
+| `GET /config/app-info` | `company_name`, `support_email`, `website_url`, `privacy_url`, `terms_url`, `play_store_id`, `app_store_id` |
+
+```bash
+uv run python -m app.modules.remote_config.edit show
+uv run python -m app.modules.remote_config.edit set maintenance active=true "message=Back at 15:00"
+uv run python -m app.modules.remote_config.edit set maintenance active=false
+uv run python -m app.modules.remote_config.edit set app-version min_version=2.4.0 ios.min_version=2.5.0
+uv run python -m app.modules.remote_config.edit set flags new_checkout=true
+uv run python -m app.modules.remote_config.edit unset flags new_checkout
+```
+
+It writes to `DATABASE_URL`, so in production run it where the API runs (in
+its container, `python -m …` without `uv run`). Apps pick a change up the next
+time they ask, within minutes.
+
+Maintenance only closes the app's screens: the API keeps answering, so store
+webhooks and your own tests still work. Anyone can read these endpoints, so
+never put a secret in them.

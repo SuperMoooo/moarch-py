@@ -1,0 +1,57 @@
+class RestoreKeyRepository(BaseRepository[RestoreKey]):
+    """Reads and writes the restore_keys table (a `SessionBound` part)."""
+
+    model = RestoreKey
+
+    async def find_by_credential(self, credential_id: str) -> RestoreKey | None:
+        """The key with this credential ID, or None."""
+        query = select(RestoreKey).where(RestoreKey.credential_id == credential_id)
+        return await self.session.scalar(query)
+
+    async def delete_all_but_newest(self, user_id: int, kept: int) -> None:
+        """Deletes the user's keys past the [kept] newest: an uninstalled app tells nobody."""
+        newest_first = (
+            select(RestoreKey.id)
+            .where(RestoreKey.user_id == user_id)
+            .order_by(RestoreKey.id.desc())
+        )
+        ids = (await self.session.scalars(newest_first)).all()
+        await self.session.execute(delete(RestoreKey).where(RestoreKey.id.in_(ids[kept:])))
+
+    async def end_session(self, session_id: str) -> None:
+        """Deletes the signed-out phone's keys."""
+        await self.session.execute(delete(RestoreKey).where(RestoreKey.session_id == session_id))
+
+    async def end_all_sessions(self, user_id: int, *, keep: str | None = None) -> None:
+        """Deletes every key of the user, except those of the session [keep]."""
+        query = delete(RestoreKey).where(RestoreKey.user_id == user_id)
+        if keep is not None:
+            query = query.where(RestoreKey.session_id != keep)
+        await self.session.execute(query)
+
+
+class RestoreChallengeRepository(BaseRepository[RestoreChallenge]):
+    """Reads and writes the restore_challenges table."""
+
+    model = RestoreChallenge
+
+    async def take(self, challenge: str, user_id: int | None, now: datetime) -> bool:
+        """Deletes the challenge; True when it was issued to [user_id] and is still valid."""
+        owner = (
+            RestoreChallenge.user_id.is_(None)
+            if user_id is None
+            else RestoreChallenge.user_id == user_id
+        )
+        # Counted rather than RETURNING the row, which MySQL cannot do.
+        deleted = await self.session.execute(
+            delete(RestoreChallenge).where(
+                RestoreChallenge.challenge == challenge, owner, RestoreChallenge.expires_at > now
+            )
+        )
+        return isinstance(deleted, CursorResult) and deleted.rowcount == 1
+
+    async def delete_expired(self, before: datetime) -> None:
+        """Deletes challenges nobody answered in time."""
+        await self.session.execute(
+            delete(RestoreChallenge).where(RestoreChallenge.expires_at < before)
+        )

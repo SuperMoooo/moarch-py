@@ -60,7 +60,9 @@ def _option_packages(options: ProjectOptions) -> list[str]:
         packages.append("redis")
     packages.extend(options.broker.packages)
     if options.email:
-        packages.append("aiosmtplib")
+        packages.extend(["aiosmtplib", "jinja2"])
+    if options.auth_zero_tap:
+        packages.append("webauthn")
     if options.storage:
         packages.append("obstore")
     if options.tracing:

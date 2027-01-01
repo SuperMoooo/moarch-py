@@ -1,0 +1,13 @@
+from sqlalchemy import JSON, String
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db.base import Base, TimestampMixin
+
+
+class RemoteConfigDocument(TimestampMixin, Base):
+    """One document apps read at startup, such as `maintenance`. No row means its defaults."""
+
+    __tablename__ = "remote_config"
+
+    name: Mapped[str] = mapped_column(String(40), primary_key=True)
+    content: Mapped[dict[str, object]] = mapped_column(JSON)

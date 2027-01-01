@@ -1,0 +1,11 @@
+{% raw %}
+{% extends "layout.html" %}
+{% from "parts.html" import code_box %}
+{% block preview %}Your code to confirm this address.{% endblock %}
+{% block content %}
+<p style="margin: 0 0 16px;">Enter this code in the app to confirm this address is yours:</p>
+{{ code_box(code) }}
+<p style="margin: 0;">It works once, for 15 minutes.</p>
+{% endblock %}
+{% block reason %}You got this because someone signed up to {{ app_name }} with this address. If it was not you, ignore it.{% endblock %}
+{% endraw %}

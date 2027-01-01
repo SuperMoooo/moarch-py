@@ -1,0 +1,65 @@
+import json
+
+import pytest
+from httpx import AsyncClient
+from pydantic import ValidationError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.modules.remote_config.edit import run
+
+URL = "/api/v1/config"
+
+
+async def test_nothing_set_lets_every_app_through(client: AsyncClient) -> None:
+    assert (await client.get(f"{URL}/maintenance")).json() == {"active": False}
+    assert (await client.get(f"{URL}/app-version")).json() == {}
+    assert (await client.get(f"{URL}/flags")).json() == {}
+    assert (await client.get(f"{URL}/app-info")).json() == {}
+
+
+async def test_maintenance_is_turned_on_and_off(
+    client: AsyncClient, session: AsyncSession
+) -> None:
+    await run(["set", "maintenance", "active=true", "message=Back at 15:00"], session)
+    on = (await client.get(f"{URL}/maintenance")).json()
+    await run(["set", "maintenance", "active=false"], session)
+    await run(["unset", "maintenance", "message"], session)
+    off = (await client.get(f"{URL}/maintenance")).json()
+
+    assert on == {"active": True, "message": "Back at 15:00"}
+    assert off == {"active": False}
+
+
+async def test_a_platform_has_its_own_version_policy(
+    client: AsyncClient, session: AsyncSession
+) -> None:
+    await run(["set", "app-version", "min_version=2.0.0", "ios.min_version=2.1.0"], session)
+
+    response = await client.get(f"{URL}/app-version")
+
+    assert response.json() == {"min_version": "2.0.0", "ios": {"min_version": "2.1.0"}}
+
+
+async def test_flags_keep_their_types(client: AsyncClient, session: AsyncSession) -> None:
+    await run(["set", "flags", "new_checkout=true", "max_upload_mb=10", "theme=dark"], session)
+
+    response = await client.get(f"{URL}/flags")
+
+    assert response.json() == {"new_checkout": True, "max_upload_mb": 10, "theme": "dark"}
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["set", "maintenance", "actve=true"],
+        ["set", "app-version", "min_version=two"],
+        ["set", "app-info", "privacy_url=http://example.com"],
+    ],
+)
+async def test_a_value_apps_could_not_read_is_refused(
+    session: AsyncSession, arguments: list[str]
+) -> None:
+    with pytest.raises(ValidationError):
+        await run(arguments, session)
+
+    assert json.loads(await run(["show"], session))[arguments[1]] == {}
